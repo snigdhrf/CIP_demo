@@ -1,0 +1,7 @@
+# Runtime dependencies (installed in the Docker image). Pinned to the tested versions.
+pandas==2.2.2
+numpy==1.26.4
+openpyxl==3.1.2
+# PostgreSQL (schema per tenant) and its connection pool
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4

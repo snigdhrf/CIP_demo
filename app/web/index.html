@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rinsewise</title>
+<link rel="icon" id="favicon" href="/static/brand/encytics-icon.png">
+<link rel="stylesheet" href="/static/fonts/fonts.css">
+<script>window.__TENANT__ = /*__TENANT__*/null;</script>
+<script src="/static/theme.js"></script>
+<style>
+:root {
+  /* Palette follows encytics.com: ink greys, royal blue, deep navy. Red is kept only for "over limit". */
+  --bg: #f6f7f8; --surface: #ffffff; --surface-2: #f6f7f8; --ink: #111418; --ink-2: #4f565f; --ink-3: #959ca6;
+  --line: #e4e7eb; --grid: #eceef0; --brand: #2f62db; --brand-ink: #1e419a; --brand-soft: #eef3fd; --navy: #162c63;
+  --side: #111418; --side-2: #1a1e24; --side-ink: #bec3ca; --side-mute: #959ca6;
+  --good: #16a34a; --good-ink: #15803d; --good-soft: #ecfdf3;
+  --warn: #f59e0b; --warn-ink: #92400e; --warn-soft: #fff7e6;
+  --crit: #e11d48; --crit-ink: #be123c; --crit-soft: #fff1f2;
+  --ok-bar: #8fadef;
+  --s1: #2f62db; --s2: #162c63; --s3: #8fadef;
+  --radius: 12px; --shadow: 0 1px 2px rgba(17, 20, 24, .04), 0 4px 14px rgba(17, 20, 24, .04);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --display: "Space Grotesk", var(--font);
+  --on-brand: #fff; --focus: rgba(47, 98, 219, .12);
+  --side-strong: #fff; --side-border: transparent; --nav-on-bg: rgba(47, 98, 219, .22); --nav-on-ink: #fff;
+  --nav-on-line: #7393e6; --live: #8fadef; --live-dot: #7393e6;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--brand-ink); text-decoration: none; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.faint { color: var(--ink-3); }
+
+/* ---------- shell */
+.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+.side { background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; padding: 20px 14px; }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 8px 22px; }
+.brand-logo { display: block; max-width: 190px; max-height: 40px; object-fit: contain; object-position: left center; }
+.brand-row { display: flex; align-items: center; gap: 10px; }
+.brand-row img { width: 30px; height: 30px; object-fit: contain; }
+.brand-name { font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: -.02em; color: var(--side-strong); }
+.brand-tag { font-size: 11.5px; color: var(--side-mute); margin-top: 1px; }
+.plant-card { background: var(--side-2); border-radius: 12px; padding: 12px 14px; margin: 0 2px 18px; }
+.plant-card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--side-mute); }
+.plant-card .v { color: var(--side-strong); font-weight: 600; margin-top: 2px; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--side-ink); font-weight: 500; transition: background .15s, color .15s; }
+.nav a:hover { background: var(--side-2); color: var(--side-strong); }
+.nav a.on { background: var(--nav-on-bg); color: var(--nav-on-ink); box-shadow: inset 3px 0 0 var(--nav-on-line); }
+.nav svg { width: 18px; height: 18px; flex: none; opacity: .9; }
+.nav .badge { margin-left: auto; background: var(--crit); color: #fff; font-size: 11px; font-weight: 700; border-radius: 99px; padding: 1px 7px; min-width: 22px; text-align: center; }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.clock-card { background: var(--side-2); border-radius: 12px; padding: 12px 14px; }
+.clock-card .t { color: var(--side-strong); font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.clock-card .d { font-size: 12px; color: var(--side-mute); }
+.live-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--live); }
+.live-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live-dot); box-shadow: 0 0 0 0 rgba(115, 147, 230, .7); animation: pulse 1.8s infinite; }
+.live-pill.idle { color: var(--side-mute); } .live-pill.idle .dot { background: var(--side-mute); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(115, 147, 230, .6); } 70% { box-shadow: 0 0 0 9px rgba(115, 147, 230, 0); } 100% { box-shadow: 0 0 0 0 rgba(115, 147, 230, 0); } }
+.side-link { color: var(--side-mute); font-size: 12.5px; padding: 0 8px; background: none; border: 0; text-align: left; cursor: pointer; }
+.side-link:hover { color: var(--side-strong); }
+.user-card { display: flex; align-items: center; gap: 10px; padding: 10px 8px 0; border-top: 1px solid var(--side-2); }
+.user-card .av { width: 32px; height: 32px; border-radius: 50%; background: var(--side-2); color: var(--side-strong); display: grid; place-items: center; font-weight: 700; font-size: 12.5px; flex: none; }
+.user-card .nm { color: var(--side-strong); font-weight: 600; font-size: 13px; line-height: 1.2; }
+.user-card .rl { color: var(--side-mute); font-size: 11.5px; }
+.user-card .out { margin-left: auto; background: none; border: 0; color: var(--side-mute); cursor: pointer; padding: 6px; border-radius: 8px; }
+.user-card .out:hover { color: var(--side-strong); background: var(--side-2); }
+
+/* ---------- sign-in */
+.login { min-height: 100vh; display: grid; grid-template-columns: minmax(380px, 1fr) 1.1fr; background: var(--surface); }
+.login-form { display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(28px, 7vw, 96px); }
+.login-form .logo { max-width: 240px; max-height: 64px; object-fit: contain; object-position: left center; margin-bottom: 40px; }
+.login-form h1 { font-family: var(--display); font-size: 30px; letter-spacing: -.025em; line-height: 1.15; margin: 0 0 8px; }
+.login-form .tag { color: var(--ink-2); margin: 0 0 28px; font-size: 15px; }
+.login-form label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.login-form .input { width: 100%; padding: 11px 13px; margin-bottom: 16px; }
+.login-form .btn { width: 100%; justify-content: center; padding: 11px; font-size: 15px; }
+.login-form .err { color: var(--crit-ink); font-size: 13px; min-height: 20px; margin: -4px 0 10px; }
+.login-form .powered { margin-top: 36px; font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 8px; }
+.login-form .powered img { height: 14px; }
+.login-art { position: relative; overflow: hidden; background: var(--art, var(--side)); color: var(--art-strong, var(--side-strong)); display: flex; flex-direction: column; justify-content: flex-end; padding: 56px; }
+.login-art::before { content: ""; position: absolute; inset: 0; background: radial-gradient(900px 520px at 85% 10%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 65%), radial-gradient(700px 500px at 0% 100%, color-mix(in srgb, var(--navy) 70%, transparent), transparent 70%); }
+.login-art > * { position: relative; }
+.login-art .bars { position: absolute; right: 56px; top: 56px; display: flex; gap: 14px; align-items: flex-end; transform: skewX(-14deg); opacity: .9; }
+.login-art .bars i { display: block; width: 18px; border-radius: 9px; background: rgba(255, 255, 255, .85); }
+.login-art .bars i:last-child { background: var(--brand); box-shadow: 0 0 0 2px rgba(255, 255, 255, .15); }
+.login-art .q { font-family: var(--display); font-size: 34px; line-height: 1.15; letter-spacing: -.02em; max-width: 520px; font-weight: 600; }
+.login-art .s { margin-top: 12px; color: var(--art-ink, var(--side-ink)); max-width: 480px; }
+@media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-art { display: none; } }
+
+/* ---------- users */
+.role { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: #eef1f5; color: var(--ink-2); }
+.role.admin { background: var(--brand-soft); color: var(--brand-ink); }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.btn.sm { padding: 5px 10px; font-size: 12.5px; }
+.btn.danger { color: var(--crit-ink); }
+.btn.danger:hover { border-color: #f3b4c2; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.form-grid label { font-size: 12.5px; font-weight: 600; display: flex; flex-direction: column; gap: 5px; }
+.form-grid .full { grid-column: 1 / -1; }
+.secret { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); border: 1px dashed var(--line); padding: 10px 12px; border-radius: 10px; font-size: 15px; user-select: all; }
+.print-head { display: none; }
+@media print {
+  .side, .seg, .top .tools, .toasts, .scrim, .drawer, .modal { display: none !important; }
+  .app { display: block; } body { background: #fff; }
+  .print-head { display: flex; align-items: center; justify-content: space-between; padding: 0 32px 12px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .print-head img { max-height: 36px; max-width: 220px; }
+  .card { box-shadow: none; break-inside: avoid; }
+}
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 16px; padding: 22px 32px 6px; flex-wrap: wrap; }
+.top h1 { font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: -.025em; margin: 0; }
+.top .sub { color: var(--ink-2); margin-top: 2px; }
+.top .grow { flex: 1; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 3px; box-shadow: var(--shadow); }
+.seg button { border: 0; background: none; padding: 6px 13px; border-radius: 8px; cursor: pointer; color: var(--ink-2); font-weight: 500; }
+.seg button.on { background: var(--ink); color: #fff; }
+.content { padding: 18px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
+
+/* ---------- cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; }
+.card h2 { font-family: var(--display); font-weight: 600; font-size: 15.5px; margin: 0; letter-spacing: -.01em; }
+.card .card-sub { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.card-head .grow { flex: 1; }
+.grid { display: grid; gap: 20px; }
+.g2 { grid-template-columns: 1.6fr 1fr; }
+.g2e { grid-template-columns: 1fr 1fr; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1180px) { .g2, .g2e, .g3 { grid-template-columns: 1fr; } }
+
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 800px) { .kpis { grid-template-columns: 1fr 1fr; } }
+.kpi { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.kpi .label { color: var(--ink-2); font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
+.kpi .value { font-family: var(--display); font-size: 30px; font-weight: 650; letter-spacing: -.03em; line-height: 1.1; }
+.kpi .value small { font-size: 15px; font-weight: 500; color: var(--ink-2); margin-left: 3px; letter-spacing: 0; }
+.kpi .foot { font-size: 12.5px; color: var(--ink-2); }
+.kpi .ring { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+.kpi.has-ring .label, .kpi.has-ring .foot, .kpi.has-ring .value { padding-right: 60px; }
+.kpi.click { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.kpi.click:hover { transform: translateY(-2px); box-shadow: 0 6px 22px rgba(15, 27, 45, .09); }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.pill svg { width: 12px; height: 12px; }
+.pill.good { background: var(--good-soft); color: var(--good-ink); }
+.pill.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.pill.crit { background: var(--crit-soft); color: var(--crit-ink); }
+.pill.info { background: var(--brand-soft); color: var(--brand-ink); }
+.pill.mute { background: #eef1f5; color: var(--ink-2); }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend .dash { width: 16px; height: 0; border-top: 1.5px dashed var(--ink-2); }
+
+/* ---------- now cleaning */
+.now { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
+.now-item { flex: 0 0 300px; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; background: var(--surface-2); cursor: pointer; }
+.now-item:hover { border-color: #b9ccf6; }
+.now-item .n { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.now-item .l { font-size: 12px; color: var(--ink-2); }
+.phases { display: flex; gap: 3px; margin-top: 10px; }
+.phases i { flex: 1; height: 6px; border-radius: 3px; background: #e2e7ee; position: relative; overflow: hidden; }
+.phases i.done { background: #b9ccf6; }
+.phases i.cur { background: var(--brand); }
+.phases i.cur::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent); animation: sweep 1.6s infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.phase-label { font-size: 12px; margin-top: 6px; color: var(--brand-ink); font-weight: 600; }
+.empty { color: var(--ink-3); padding: 18px 4px; text-align: center; }
+
+/* ---------- line cards */
+.line-card { cursor: pointer; transition: transform .12s, box-shadow .12s; display: flex; flex-direction: column; gap: 14px; }
+.line-card:hover { transform: translateY(-2px); box-shadow: 0 8px 26px rgba(15, 27, 45, .09); }
+.line-card .top-row { display: flex; align-items: center; gap: 10px; }
+.line-card .code { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--ink-3); }
+.line-card .name { font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
+.line-card .desc { font-size: 12.5px; color: var(--ink-2); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat .v { font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+.stat .k { font-size: 11.5px; color: var(--ink-2); }
+.bar-track { height: 8px; border-radius: 4px; background: #edf0f4; overflow: hidden; display: flex; gap: 2px; }
+.bar-track b { display: block; height: 100%; }
+
+/* ---------- hbar list */
+.hbars { display: flex; flex-direction: column; gap: 11px; }
+.hbar { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: 12px; align-items: center; }
+.hbar .lbl { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .lbl small { display: block; color: var(--ink-3); font-size: 11.5px; }
+.hbar .trk { display: flex; align-items: center; gap: 8px; }
+.hbar .b { height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.hbar .val { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.hbar.click { cursor: pointer; } .hbar.click:hover .lbl { color: var(--brand-ink); }
+
+/* ---------- charts */
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; overflow: visible; }
+.chart text { font-family: var(--font); fill: var(--ink-3); font-size: 11px; }
+.tip { position: fixed; z-index: 90; pointer-events: none; background: var(--ink); color: #fff; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); opacity: 0; transition: opacity .08s; max-width: 280px; }
+.tip .tt { font-weight: 600; margin-bottom: 3px; }
+.tip .row { display: flex; align-items: center; gap: 7px; }
+.tip .row .grow { flex: 1; padding-right: 12px; color: #cbd5e1; }
+
+/* ---------- floor */
+.floor-line { display: flex; flex-direction: column; gap: 12px; }
+.floor-head { display: flex; align-items: baseline; gap: 12px; }
+.floor-head h2 { font-family: var(--display); font-weight: 600; font-size: 17px; margin: 0; letter-spacing: -.015em; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 13px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; position: relative; transition: transform .12s, box-shadow .12s, border-color .12s; box-shadow: var(--shadow); }
+.tile:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15, 27, 45, .1); }
+.tile::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--good); }
+.tile.crit::before { background: var(--crit); }
+.tile.run::before { background: var(--brand); }
+.tile.idle::before { background: #cbd3dd; }
+.tile .t1 { display: flex; align-items: center; gap: 10px; }
+.tile .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #eef2f6; color: var(--ink-2); flex: none; }
+.tile.run .ico { background: var(--brand-soft); color: var(--brand); }
+.tile.crit .ico { background: var(--crit-soft); color: var(--crit-ink); }
+.tile .nm { font-weight: 600; line-height: 1.25; }
+.tile .cd { font-size: 11.5px; color: var(--ink-3); }
+.tile .st { font-size: 12.5px; }
+
+/* ---------- tables */
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.toolbar .grow { flex: 1; }
+.input, select.input { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; outline: none; min-width: 0; }
+.input:focus { border-color: var(--ok-bar); box-shadow: 0 0 0 3px var(--focus); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 14px; cursor: pointer; font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.btn:hover { border-color: #b9c3cf; }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.btn.primary:hover { background: var(--brand-ink); }
+.btn:disabled { opacity: .5; cursor: default; }
+table.t { width: 100%; border-collapse: collapse; }
+.t th { text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); padding: 0 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.t td { padding: 12px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+.t tr.click { cursor: pointer; }
+.t tr.click:hover td { background: #f7fafc; }
+.t td.r, .t th.r { text-align: right; }
+.eq { display: flex; align-items: center; gap: 10px; }
+.eq .ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #eef2f6; color: var(--ink-2); flex: none; }
+.eq .nm { font-weight: 600; }
+.eq .cd { font-size: 11.5px; color: var(--ink-3); }
+.strip { display: flex; gap: 2px; height: 10px; width: 220px; border-radius: 3px; overflow: hidden; }
+.strip i { display: block; height: 100%; }
+.alert-row .what { font-weight: 600; }
+.over { color: var(--crit-ink); font-weight: 600; }
+
+/* ---------- drawer & modal */
+.scrim { position: fixed; inset: 0; background: rgba(17, 20, 24, .4); backdrop-filter: blur(2px); z-index: 50; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 96vw); background: var(--bg); z-index: 60; transform: translateX(102%); transition: transform .26s cubic-bezier(.2, .8, .2, 1); display: flex; flex-direction: column; box-shadow: -20px 0 60px rgba(0, 0, 0, .18); }
+.drawer.on { transform: none; }
+.drawer-head { background: var(--surface); padding: 20px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: flex-start; }
+.drawer-head .grow { flex: 1; min-width: 0; }
+.drawer-head h3 { font-family: var(--display); font-weight: 600; margin: 4px 0 2px; font-size: 20px; letter-spacing: -.02em; }
+.drawer-body { overflow-y: auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px; }
+.x { border: 0; background: #eef1f5; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; font-size: 18px; color: var(--ink-2); flex: none; }
+.x:hover { background: #e2e7ee; }
+.modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%) scale(.98); opacity: 0; pointer-events: none; z-index: 70; width: min(880px, 94vw); max-height: 88vh; overflow-y: auto; background: var(--bg); border-radius: 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, .3); transition: opacity .18s, transform .18s; }
+.modal.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.fact .k { font-size: 11.5px; color: var(--ink-2); }
+.fact .v { font-size: 18px; font-weight: 650; letter-spacing: -.02em; margin-top: 2px; }
+.steps { display: flex; flex-direction: column; gap: 10px; }
+.step { display: grid; grid-template-columns: 110px 1fr 120px; gap: 12px; align-items: center; font-size: 13px; }
+.step .trk { position: relative; height: 14px; background: #eef1f5; border-radius: 4px; }
+.step .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+.step .lim { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px dashed var(--ink); }
+.step .v { text-align: right; color: var(--ink-2); }
+.mini-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .mini-charts, .facts { grid-template-columns: 1fr 1fr; } }
+.mini { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 8px; }
+.mini .h { font-size: 12.5px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.mini .h .grow { flex: 1; }
+.timeline { display: flex; flex-direction: column; gap: 0; }
+.tl { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding-bottom: 14px; position: relative; }
+.tl::before { content: ""; position: absolute; left: 9px; top: 18px; bottom: 0; width: 2px; background: var(--line); }
+.tl:last-child::before { display: none; }
+.tl .d { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #eef1f5; color: var(--ink-2); }
+.tl .d svg { width: 11px; height: 11px; }
+.ack-box { display: grid; grid-template-columns: 1fr 2fr auto; gap: 10px; }
+@media (max-width: 700px) { .ack-box { grid-template-columns: 1fr; } }
+.note-box { background: var(--brand-soft); color: var(--brand-ink); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+
+/* ---------- toasts & intro */
+.toasts { position: fixed; right: 22px; bottom: 22px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
+.toast { width: 340px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--crit); border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 34px rgba(15, 27, 45, .18); cursor: pointer; animation: slidein .3s cubic-bezier(.2, .8, .2, 1); }
+.toast .h { font-size: 11.5px; font-weight: 700; color: var(--crit-ink); text-transform: uppercase; letter-spacing: .07em; }
+.toast .b { font-weight: 600; margin-top: 2px; }
+.toast .s { font-size: 12.5px; color: var(--ink-2); }
+@keyframes slidein { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.intro { padding: 34px 38px; }
+.intro h2 { font-family: var(--display); font-size: 26px; letter-spacing: -.025em; margin: 14px 0 8px; }
+.intro p { color: var(--ink-2); font-size: 15px; max-width: 680px; }
+.intro-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 22px 0 26px; }
+.intro-grid .card { padding: 16px; }
+.intro-grid .card b { display: block; margin: 8px 0 3px; }
+.intro-grid .card span { font-size: 13px; color: var(--ink-2); }
+.ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.ic svg { width: 19px; height: 19px; }
+.banner { display: flex; gap: 10px; align-items: center; background: var(--warn-soft); color: var(--warn-ink); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+.loading { display: grid; place-items: center; padding: 80px; color: var(--ink-3); }
+.spinner { width: 28px; height: 28px; border: 3px solid #dbe2ea; border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.link { color: var(--brand-ink); font-weight: 600; cursor: pointer; background: none; border: 0; padding: 0; }
+.link:hover { text-decoration: underline; }
+.target-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.target-row .input { width: 140px; }
+</style>
+</head>
+<body>
+<div id="loginRoot"></div>
+<div class="app" id="appRoot" hidden>
+  <aside class="side">
+    <div class="brand" id="brand"></div>
+    <div class="plant-card"><div class="k">Site</div><div class="v" id="plantName">…</div><div class="brand-tag" id="plantSub"></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="clock-card">
+        <div class="live-pill idle" id="livePill"><span class="dot"></span><span id="liveText">Connecting</span></div>
+        <div class="t num" id="clockTime">--:--</div>
+        <div class="d" id="clockDate">Plant time</div>
+      </div>
+      <button class="side-link" id="aboutBtn">About</button>
+      <div class="user-card" id="userCard"></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="print-head"><img id="reportLogo" alt=""><span class="faint" id="printMeta"></span></div>
+    <div class="top">
+      <div><h1 id="pageTitle">Overview</h1><div class="sub" id="pageSub"></div></div>
+      <div class="grow"></div>
+      <div class="seg" id="periodSeg"></div>
+      <button class="btn tools" id="printBtn" title="Print or save as PDF">Print</button>
+    </div>
+    <div class="content" id="content"><div class="loading"><div><div class="spinner"></div>Loading the plant…</div></div></div>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"><div class="drawer-head" id="drawerHead"></div><div class="drawer-body" id="drawerBody"></div></aside>
+<div class="modal" id="modal" role="dialog"></div>
+<div class="toasts" id="toasts"></div>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+/* =====================================================================  icons */
+const IC = {
+  overview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  floor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l5-3v4l5-3v4l5-3v13z"/><path d="M7 17h2M12 17h2M17 17h1"/></svg>',
+  alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  water: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7S5 10.4 5 15a7 7 0 0 0 14 0c0-4.6-7-12.3-7-12.3z"/></svg>',
+  runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
+  logout: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg>',
+  audit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+  tank: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5"/><path d="M5 11c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>',
+  route: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h4"/><circle cx="3" cy="7" r="0.6"/><path d="M18 14l3 3-3 3"/></svg>',
+  past: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8v8M11 8v8M15 8v8M19 8v8"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+};
+const PAGES = [
+  {id: 'overview', label: 'Overview', icon: IC.overview},
+  {id: 'floor', label: 'Plant floor', icon: IC.floor},
+  {id: 'alerts', label: 'Alerts', icon: IC.alerts},
+  {id: 'water', label: 'Water', icon: IC.water},
+  {id: 'runs', label: 'Run history', icon: IC.runs},
+  {id: 'audit', label: 'Audit trail', icon: IC.audit},
+];
+const PERIODS = [['24h', '24 h'], ['7d', '7 days'], ['30d', '30 days'], ['all', 'All']];
+const PERIOD_TEXT = {'24h': 'in the last 24 hours', '7d': 'in the last 7 days', '30d': 'in the last 30 days', 'all': 'since monitoring began'};
+const ACT = ['Pre Rinse', 'Caustic', 'Mid Rinse', 'Acid', 'Final Rinse', 'Final Drain'];
+const ACT_LABEL = {'Pre Rinse': 'Pre-rinse', 'Caustic': 'Caustic wash', 'Mid Rinse': 'Mid rinse', 'Acid': 'Acid wash', 'Final Rinse': 'Final rinse', 'Final Drain': 'Final drain'};
+const LINE_COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
+const EVENT_LABEL = {alert_raised: 'Alert raised', acknowledged: 'Acknowledged', service_started: 'Monitoring started', replay_restarted: 'Demo replay restarted', target_changed: 'Water target changed', notification_sent: 'Notification sent', notification_failed: 'Notification failed'};
+
+/* =====================================================================  state & utils */
+const S = {site: null, status: null, page: 'overview', period: localStorage.getItem('rw-period') || '7d', cache: {}, seen: null, filters: {alerts: {line: '', state: 'open', q: ''}, runs: {line: '', status: ''}, audit: {event: ''}}};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+/* The tenant comes from the signed login token; the URL id only picks the sign-in page and the stored session. */
+const TENANT = window.__TENANT__;
+const BASE = '/' + (TENANT ? TENANT.urlId : location.pathname.split('/')[1]) + '/';
+const TOKEN_KEY = 'rw-token:' + (TENANT ? TENANT.urlId : '');
+let TOKEN = localStorage.getItem(TOKEN_KEY);
+const authHeaders = () => TOKEN ? {Authorization: 'Bearer ' + TOKEN} : {};
+function signOut(expired) { localStorage.removeItem(TOKEN_KEY); TOKEN = null; location.replace(BASE + 'login' + (expired ? '?expired=1' : '')); }
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+async function apiFetch(path, opts = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), ...authHeaders()}});
+    if (r.status === 401) { signOut(true); throw new Error('Signed out'); }
+    if (r.status === 503 && attempt < 90) {
+      const b = await r.clone().json().catch(() => ({}));
+      if (b.starting) { await sleep(2000); continue; }
+    }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    return r;
+  }
+}
+const api = async (path, opts) => (await apiFetch(path, opts)).json();
+const postJSON = (path, body, method = 'POST') => api(path, {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+const can = {write: () => ['admin', 'operator'].includes(S.me?.role), admin: () => S.me?.role === 'admin'};
+const nf0 = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 0});
+const nf1 = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 1, minimumFractionDigits: 1});
+const fmtN = (v) => v == null ? '–' : nf0.format(v);
+const compact = (v) => v == null ? '–' : Math.abs(v) >= 1e6 ? nf1.format(v / 1e6) + 'M' : Math.abs(v) >= 1e4 ? nf0.format(v / 1e3) + 'K' : Math.abs(v) >= 1e3 ? nf1.format(v / 1e3) + 'K' : nf0.format(v);
+// The site meter reports in its own unit (m³ by default). Everything on screen is shown in litres.
+const L_PER = {'m³': 1000, 'm3': 1000, 'kL': 1000, 'kl': 1000, 'ML': 1e6, 'L': 1, 'l': 1};
+const toL = (v, unit) => v == null ? null : v * (L_PER[unit] ?? 1);
+const litres = (v) => v == null ? '–' : v >= 1e4 ? compact(v) + ' L' : fmtN(v) + ' L';
+const pct = (a, b) => b ? Math.round(100 * a / b) : null;
+const hours = (m) => m == null ? '–' : m >= 600 ? nf0.format(m / 60) + ' h' : m >= 60 ? nf1.format(m / 60) + ' h' : nf0.format(m) + ' min';
+const dt = (s) => s ? new Date(String(s).replace(/(\.\d{3})\d*/, '$1')) : null;
+const fmtTime = (s) => s ? dt(s).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) : '–';
+const fmtDay = (s) => s ? dt(s).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+const fmtWhen = (s) => s ? dt(s).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '–';
+const fmtDate = (d) => new Date(d + 'T00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+function ago(s) {
+  if (!s || !S.status?.clock) return '';
+  const m = (dt(S.status.clock) - dt(s)) / 60000;
+  if (m < 1) return 'just now';
+  if (m < 60) return Math.round(m) + ' min ago';
+  if (m < 48 * 60) return Math.round(m / 60) + ' h ago';
+  return Math.round(m / 1440) + ' days ago';
+}
+const lineInfo = (code) => (S.site?.lines || {})[code] || {};
+const lineName = (code) => lineInfo(code).name || code;
+const lineIndex = (code) => Math.max(0, (S.cache.lineCodes || []).indexOf(code));
+const lineColor = (code) => LINE_COLORS[lineIndex(code) % LINE_COLORS.length];
+function splitObj(id) { const m = /^\s*([A-Za-z0-9_]+)\s*-\s*(.+?)\s*$/.exec(id || ''); return m ? [m[1], m[2]] : [id, '']; }
+function kindIcon(code) { const k = (code || '')[3]; return k === 'T' ? IC.tank : k === 'P' ? IC.past : IC.route; }
+function eqCell(objectId, line, small) {
+  const [code, name] = splitObj(objectId);
+  return `<div class="eq"><div class="ico">${kindIcon(code)}</div><div><div class="nm">${esc(name || code)}</div><div class="cd">${esc(code)}${line ? ' · ' + esc(lineName(line)) : ''}</div></div></div>`;
+}
+function rangeQuery(period = S.period) {
+  if (period === '30d') {
+    const c = S.status?.clock ? dt(S.status.clock) : new Date();
+    const to = new Date(c); const from = new Date(c); from.setDate(from.getDate() - 29);
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `from=${iso(from)}&to=${iso(to)}`;
+  }
+  return 'period=' + period;
+}
+const ACT_STEP_COLOR = (a) => a.breach ? 'var(--crit)' : 'var(--ok-bar)';
+
+/* =====================================================================  tooltip */
+const tip = $('tip');
+function showTip(html, ev) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => { tip.style.opacity = 0; };
+const tipRow = (color, label, value, dash) => `<div class="row">${dash ? '<span style="width:12px;border-top:1.5px dashed #fff"></span>' : `<span class="key" style="background:${color}"></span>`}<span class="grow">${esc(label)}</span><b class="num">${value}</b></div>`;
+
+/* =====================================================================  charts */
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function barPath(x, y, w, h, r) {
+  if (h <= 0) return '';
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+// Column chart (optionally stacked) over days, with an optional dashed target line and click per day.
+function columnChart(el, o) {
+  const W = Math.max(280, el.clientWidth), H = o.height || 220, m = {l: 46, r: o.target ? 70 : 10, t: 12, b: 26};
+  const n = o.labels.length, iw = W - m.l - m.r, ih = H - m.t - m.b, band = iw / Math.max(1, n);
+  const totals = o.labels.map((_, i) => o.series.reduce((s, se) => s + (o.stacked ? (se.values[i] || 0) : 0), 0) || Math.max(...o.series.map((se) => se.values[i] || 0)));
+  const max = niceMax(Math.max(...totals, o.target?.value || 0) * 1.08);
+  const y = (v) => m.t + ih - (v / max) * ih;
+  const bw = Math.min(24, band * (o.stacked ? .62 : .62 / (o.stacked ? 1 : o.series.length)));
+  let g = '';
+  const nt = Number.isInteger(max) && max <= 5 ? max : String(max)[0] === '2' ? 4 : 5;
+  for (let k = 0; k <= nt; k++) { const v = max * k / nt, yy = y(v); g += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="${k ? 'var(--grid)' : '#d5dbe3'}"/><text x="${m.l - 8}" y="${yy + 3.5}" text-anchor="end">${(o.yFmt || compact)(v)}</text>`; }
+  const every = Math.ceil(n / Math.max(1, Math.floor(iw / 62)));
+  o.labels.forEach((d, i) => { if ((n - 1 - i) % every === 0) g += `<text x="${m.l + band * i + band / 2}" y="${H - 6}" text-anchor="middle">${esc(o.xFmt ? o.xFmt(d) : fmtDay(d + 'T00:00'))}</text>`; });
+  let bars = '';
+  o.labels.forEach((_, i) => {
+    const cx = m.l + band * i + band / 2;
+    if (o.stacked) {
+      let base = 0; const segs = o.series.map((se) => ({c: se.color, v: se.values[i] || 0})).filter((s) => s.v > 0);
+      segs.forEach((s, j) => {
+        const top = j === segs.length - 1; const y0 = y(base), y1 = y(base + s.v); const gap = j > 0 ? 2 : 0;
+        const h = Math.max(0, y0 - y1 - gap);
+        bars += top ? `<path d="${barPath(cx - bw / 2, y1, bw, h, 4)}" fill="${s.c}"/>` : `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${h}" fill="${s.c}"/>`;
+        base += s.v;
+      });
+    } else {
+      const k = o.series.length, w = Math.min(24, (band * .7) / k);
+      o.series.forEach((se, j) => { const v = se.values[i]; if (v == null) return; const x = cx - (k * w + (k - 1) * 2) / 2 + j * (w + 2); bars += `<path d="${barPath(x, y(v), w, y(0) - y(v), 4)}" fill="${se.color}"/>`; });
+    }
+  });
+  let target = '';
+  if (o.target && o.target.value) { const ty = y(o.target.value); target = `<line x1="${m.l}" x2="${W - m.r}" y1="${ty}" y2="${ty}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${W - m.r + 6}" y="${ty + 4}" style="fill:var(--ink-2);font-weight:600">${esc(o.target.label)}</text>`; }
+  const hits = o.labels.map((_, i) => `<rect class="hit" data-i="${i}" x="${m.l + band * i}" y="${m.t}" width="${band}" height="${ih}" fill="transparent" style="cursor:${o.onClick ? 'pointer' : 'default'}"/>`).join('');
+  el.innerHTML = `<svg width="${W}" height="${H}"><rect id="hl" x="0" y="${m.t}" width="${band}" height="${ih}" fill="#2f62db" opacity="0" rx="6"/>${g}${bars}${target}${hits}</svg>`;
+  const hl = el.querySelector('#hl');
+  el.querySelectorAll('.hit').forEach((r) => {
+    const i = +r.dataset.i;
+    r.addEventListener('mousemove', (ev) => { hl.setAttribute('x', m.l + band * i); hl.setAttribute('opacity', .06); showTip(o.tooltip(i), ev); });
+    r.addEventListener('mouseleave', () => { hl.setAttribute('opacity', 0); hideTip(); });
+    if (o.onClick) r.addEventListener('click', () => { hideTip(); o.onClick(i); });
+  });
+}
+// Time-series line chart with crosshair; reference lines are dashed (set point / limit).
+function lineChart(el, o) {
+  const W = Math.max(240, el.clientWidth), H = o.height || 150, m = {l: 42, r: 10, t: 10, b: 22};
+  const xs = o.times.map((t) => dt(t).getTime());
+  const all = o.series.flatMap((s) => s.values).filter((v) => v != null && isFinite(v));
+  if (!xs.length || !all.length) { el.innerHTML = '<div class="empty" style="padding:30px">No valid readings in this step</div>'; return; }
+  let lo = Math.min(...all), hi = Math.max(...all); if (o.zero) lo = Math.min(0, lo);
+  const pad = (hi - lo) * .1 || Math.abs(hi) * .1 || 1; lo -= o.zero && lo === 0 ? 0 : pad; hi += pad;
+  const x0 = xs[0], x1 = xs[xs.length - 1] === x0 ? x0 + 60000 : xs[xs.length - 1];
+  const X = (t) => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  let g = '';
+  for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(v) + 3.5}" text-anchor="end">${o.yFmt ? o.yFmt(v) : compact(v)}</text>`; }
+  let lines = '';
+  o.series.forEach((s) => {
+    let d = '', on = false;
+    s.values.forEach((v, i) => { if (v == null || !isFinite(v)) { on = false; return; } d += (on ? 'L' : 'M') + X(xs[i]).toFixed(1) + ',' + Y(v).toFixed(1); on = true; });
+    lines += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dash ? 1.5 : 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  const xl = [0, .5, 1].map((f) => { const t = x0 + (x1 - x0) * f; const d = new Date(t); return `<text x="${X(t)}" y="${H - 5}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}">${d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}</text>`; }).join('');
+  el.innerHTML = `<svg width="${W}" height="${H}">${g}${xl}${lines}<line id="cx" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-3)" opacity="0"/><g id="dots"></g><rect id="ov" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
+  const cx = el.querySelector('#cx'), dots = el.querySelector('#dots'), ov = el.querySelector('#ov');
+  ov.addEventListener('mousemove', (ev) => {
+    const box = ov.getBoundingClientRect(); const t = x0 + (ev.clientX - box.left) / box.width * (x1 - x0);
+    let i = 0; xs.forEach((x, j) => { if (Math.abs(x - t) < Math.abs(xs[i] - t)) i = j; });
+    cx.setAttribute('x1', X(xs[i])); cx.setAttribute('x2', X(xs[i])); cx.setAttribute('opacity', 1);
+    dots.innerHTML = o.series.filter((s) => !s.dash && s.values[i] != null).map((s) => `<circle cx="${X(xs[i])}" cy="${Y(s.values[i])}" r="4.5" fill="${s.color}" stroke="#fff" stroke-width="2"/>`).join('');
+    showTip(`<div class="tt">${fmtTime(o.times[i])}</div>` + o.series.map((s) => tipRow(s.color, s.name, s.values[i] == null ? 'invalid' : (o.yFmt ? o.yFmt(s.values[i]) : nf1.format(s.values[i])) + (o.unit ? ' ' + o.unit : ''), !!s.dash)).join(''), ev);
+  });
+  ov.addEventListener('mouseleave', () => { cx.setAttribute('opacity', 0); dots.innerHTML = ''; hideTip(); });
+}
+function sparkline(values, color, w = 120, h = 34) {
+  const v = values.map((x) => x == null ? null : x); const ok = v.filter((x) => x != null);
+  if (ok.length < 2) return '';
+  const lo = 0, hi = 100, X = (i) => 2 + i * (w - 6) / (v.length - 1), Y = (x) => h - 3 - (x - lo) / (hi - lo) * (h - 8);
+  let d = '', on = false, area = '', first = null, last = null;
+  v.forEach((x, i) => { if (x == null) { on = false; return; } d += (on ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(x).toFixed(1); on = true; if (first == null) first = i; last = i; });
+  area = d.replace(/^M/, `M${X(first)},${h - 3}L`) + `L${X(last)},${h - 3}Z`;
+  return `<svg width="${w}" height="${h}"><path d="${area}" fill="${color}" opacity=".1"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(last)}" cy="${Y(v[last])}" r="4" fill="${color}" stroke="#fff" stroke-width="2"/></svg>`;
+}
+function ring(p, size = 54, color = 'var(--brand)') {
+  const r = (size - 8) / 2, c = 2 * Math.PI * r, f = p == null ? 0 : p / 100;
+  return `<svg width="${size}" height="${size}" style="transform:rotate(-90deg)"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#e8edf2" stroke-width="7"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c * f} ${c}"/></svg>`;
+}
+function hbars(items, o = {}) {
+  if (!items.length) return '<div class="empty">Nothing to show for this period</div>';
+  const max = Math.max(...items.map((i) => i.value), 1);
+  return `<div class="hbars">${items.map((it, k) => `<div class="hbar ${it.onclick ? 'click' : ''}" data-k="${k}"><div class="lbl">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</div><div class="trk"><div class="b" style="width:${it.value > 0 ? Math.max(.5, 100 * it.value / max * .82) : 0}%;background:${it.color || 'var(--s1)'}"></div><span class="val num">${it.text ?? fmtN(it.value)}</span></div></div>`).join('')}</div>`;
+}
+function bindHbars(el, items) { el.querySelectorAll('.hbar.click').forEach((n) => n.addEventListener('click', () => items[+n.dataset.k].onclick())); }
+function stepStrip(activities, width = 220) {
+  const ran = (activities || []).filter((a) => a.minutes > 0);
+  const total = ran.reduce((s, a) => s + a.minutes, 0) || 1;
+  return `<div class="strip" style="width:${width}px">${ran.map((a) => `<i title="${esc(a.label)}: ${nf1.format(a.minutes)} min${a.limit ? ' (limit ' + nf1.format(a.limit) + ')' : ''}" style="flex:${a.minutes / total};background:${ACT_STEP_COLOR(a)}"></i>`).join('')}</div>`;
+}
+
+/* =====================================================================  shell */
+function renderNav() {
+  const unack = S.cache.unack ?? 0;
+  $('nav').innerHTML = PAGES.map((p) => `<a href="#/${p.id}" class="${S.page === p.id ? 'on' : ''}">${p.icon}<span>${p.label}</span>${p.id === 'alerts' && unack ? `<span class="badge num">${unack > 999 ? '999+' : unack}</span>` : ''}</a>`).join('');
+}
+function renderPeriod() {
+  const hide = ['audit', 'users'].includes(S.page);
+  $('periodSeg').style.visibility = hide ? 'hidden' : 'visible';
+  $('periodSeg').innerHTML = PERIODS.map(([k, l]) => `<button data-p="${k}" class="${S.period === k ? 'on' : ''}">${l}</button>`).join('');
+  $('periodSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { S.period = b.dataset.p; localStorage.setItem('rw-period', S.period); renderPeriod(); render(true); });
+}
+function renderClock() {
+  const st = S.status; if (!st) return;
+  const pill = $('livePill');
+  const live = st.state === 'live';
+  pill.className = 'live-pill' + (live ? '' : ' idle');
+  $('liveText').textContent = st.mode === 'live' ? (live ? 'Live feed' : st.state === 'stale' ? 'Feed stale' : 'Waiting for data') :
+    live ? `Live replay · ${st.speed}×` : st.state === 'warming_up' ? 'Loading history…' : st.state === 'finished' ? 'Replay finished' : st.state;
+  if (st.clock) { $('clockTime').textContent = fmtTime(st.clock); $('clockDate').textContent = dt(st.clock).toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}); }
+}
+function setHeader() {
+  const p = PAGES.find((x) => x.id === S.page);
+  $('pageTitle').textContent = p.label; $('pageSub').textContent = S.site?.plant || '';
+  document.title = `${p.label} · ${TENANT?.name || S.site?.product || ''}`;
+}
+
+/* =====================================================================  router */
+function route() {
+  const h = location.hash;
+  const alertMatch = /alert=([^&]+)/.exec(h);
+  const page = (/^#\/(\w+)/.exec(h) || [])[1];
+  S.page = PAGES.some((p) => p.id === page) ? page : (S.page || 'overview');
+  renderNav(); renderPeriod(); setHeader(); render(true);
+  if (alertMatch) openAlert(decodeURIComponent(alertMatch[1]));
+}
+addEventListener('hashchange', route);
+let renderToken = 0;
+async function render(fresh) {
+  const token = ++renderToken;
+  const el = $('content');
+  if (fresh) el.innerHTML = '<div class="loading"><div><div class="spinner"></div>Loading…</div></div>';
+  try {
+    const fn = {overview: pageOverview, floor: pageFloor, alerts: pageAlerts, water: pageWater, runs: pageRuns, audit: pageAudit, users: pageUsers}[S.page];
+    const html = await fn(token);
+    if (token !== renderToken || html == null) return;
+    if (typeof html === 'string') el.innerHTML = html;
+  } catch (e) {
+    if (token === renderToken) el.innerHTML = `<div class="card"><b>Could not load this page.</b><div class="muted">${esc(e.message)}</div></div>`;
+  }
+}
+
+/* =====================================================================  overview */
+async function pageOverview(token) {
+  const [L, O] = await Promise.all([api(`/api/lines?${rangeQuery()}&days=14`), api(`/api/overview?${rangeQuery()}`)]);
+  if (token !== renderToken) return null;
+  S.cache.lineCodes = L.lines.map((l) => l.line);
+  const p = L.plant, comp = pct(p.withinLimits, p.monitoredRuns);
+  const running = O.objects.filter((o) => o.running);
+  const days = L.history.days;
+  const sum = (key) => days.map((_, i) => L.lines.reduce((s, l) => s + (L.history.lines[l.line]?.[key]?.[i] || 0), 0));
+  const within = sum('withinLimits'), over = sum('overLimit'), overrun = sum('overrunMinutes');
+  const warm = S.status?.state === 'warming_up';
+  const unack = p.unacknowledgedAlerts;
+  const html = `
+  ${warm ? '<div class="banner">Loading plant history… figures fill in over a few seconds.</div>' : ''}
+  <div class="kpis">
+    <div class="card kpi click has-ring" data-go="runs"><div class="label">Right-first-time cleans</div><div class="value num">${comp ?? '–'}<small>%</small></div><div class="foot">${fmtN(p.withinLimits)} of ${fmtN(p.monitoredRuns)} cleans</div><div class="ring">${ring(comp, 50, comp >= 80 ? 'var(--good)' : comp >= 60 ? 'var(--warn)' : 'var(--crit)')}</div></div>
+    <div class="card kpi click" data-go="runs"><div class="label">Time beyond limits</div><div class="value num" style="color:${p.overrunMinutes ? 'var(--crit-ink)' : 'inherit'}">${hours(p.overrunMinutes).replace(/ (h|min)$/, '<small>$1</small>')}</div><div class="foot">${fmtN(p.overLimit)} cleans over limit</div></div>
+    <div class="card kpi click" data-go="alerts"><div class="label">Alerts to review</div><div class="value num">${fmtN(unack)}</div><div class="foot">of ${fmtN(p.alerts)} raised</div></div>
+    <div class="card kpi click" data-go="water"><div class="label">Water drained by CIP</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${p.consumption?.available && p.consumption.averagePerDay != null ? `Plant uses ${litres(toL(p.consumption.averagePerDay, p.consumption.unit))}/day` : '&nbsp;'}</div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="grow"><h2>Cleaning now${running.length ? ` · ${running.length}` : ''}</h2></div><a class="link" href="#/floor">Plant floor →</a></div>
+    <div class="now">${running.length ? running.map((o) => nowItem(o)).join('') : '<div class="empty" style="width:100%">No clean in progress</div>'}</div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-head"><div class="grow"><h2>Daily cleans</h2></div>
+        <div class="legend"><span><i class="key" style="background:var(--ok-bar)"></i>Within limits</span><span><i class="key" style="background:var(--crit)"></i>Over limit</span></div></div>
+      <div class="chart" id="chDaily"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="grow"><h2>Over-limit cleans by step</h2></div></div>
+      <div id="stepBars"></div>
+      <div class="card-head" style="margin:22px 0 12px"><div class="grow"><h2>Repeat offenders</h2></div></div>
+      <div id="offBars"></div>
+    </div>
+  </div>
+  <div class="grid g3">${L.lines.map((l) => lineCard(l, L.history)).join('')}</div>`;
+  $('content').innerHTML = html;
+  $('content').querySelectorAll('[data-go]').forEach((n) => n.onclick = () => location.hash = '#/' + n.dataset.go);
+  $('content').querySelectorAll('[data-line]').forEach((n) => n.onclick = () => { S.filters.floorLine = n.dataset.line; location.hash = '#/floor'; });
+  $('content').querySelectorAll('[data-obj]').forEach((n) => n.onclick = () => openEquipment(n.dataset.obj, n.dataset.l));
+  const draw = () => columnChart($('chDaily'), {
+    labels: days, stacked: true, height: Math.max(250, ($('stepBars').closest('.card').offsetHeight || 0) - 110),
+    series: [{name: 'Within limits', color: 'var(--ok-bar)', values: within}, {name: 'Over limit', color: 'var(--crit)', values: over}],
+    tooltip: (i) => `<div class="tt">${fmtDate(days[i])}</div>${tipRow('var(--ok-bar)', 'Within limits', within[i])}${tipRow('var(--crit)', 'Over limit', over[i])}${tipRow('transparent', 'Time beyond limits', hours(overrun[i]))}`,
+    onClick: (i) => openDay(days[i]),
+  });
+  const steps = p.stepBreaches.filter((s) => s.runs > 0);
+  $('stepBars').innerHTML = hbars(steps.map((s) => ({label: esc(s.label), value: s.runs, text: `${fmtN(s.runs)} cleans`, color: 'var(--crit)'})));
+  const offs = p.overLimitByObject.slice(0, 5).map((o) => ({label: esc(o.name), sub: esc(lineName(o.line)), value: o.overLimitRuns, text: `${o.overLimitRuns} of ${o.runs}`, color: 'var(--crit)', onclick: () => openEquipment(o.objectId, o.line)}));
+  $('offBars').innerHTML = hbars(offs); bindHbars($('offBars'), offs);
+  draw(); S.redraw = draw;
+  return null;
+}
+function nowItem(o) {
+  const order = ACT.slice(0, 5); const cur = ACT.indexOf(o.activity);
+  return `<div class="now-item" data-obj="${esc(o.objectId)}" data-l="${esc(o.line)}">
+    <div class="n">${kindIcon(o.code)}<span>${esc(o.name || o.code)}</span></div><div class="l">${esc(lineName(o.line))} · started ${fmtTime(o.runStartedAt)}</div>
+    <div class="phases">${order.map((a, i) => `<i class="${i < cur ? 'done' : i === cur ? 'cur' : ''}" title="${ACT_LABEL[a]}"></i>`).join('')}</div>
+    <div class="phase-label">${esc(ACT_LABEL[o.activity] || o.activity || 'Starting')}${o.step ? ` · ${esc(o.step)}` : ''}</div></div>`;
+}
+function lineCard(l, history) {
+  const comp = pct(l.withinLimits, l.monitoredRuns), h = history.lines[l.line] || {};
+  const daily = (h.runs || []).map((r, i) => r ? Math.round(100 * h.withinLimits[i] / r) : null);
+  const info = lineInfo(l.line);
+  return `<div class="card line-card" data-line="${esc(l.line)}">
+    <div class="top-row"><span class="key" style="background:${lineColor(l.line)};width:12px;height:12px;border-radius:4px"></span><div class="grow" style="flex:1"><div class="code">${esc(l.line)}</div><div class="name">${esc(info.name || l.line)}</div></div>
+      ${l.running.length ? `<span class="pill info"><span class="live-pill" style="color:inherit"><span class="dot"></span></span>${l.running.length} cleaning</span>` : ''}</div>
+    <div style="display:flex;align-items:flex-end;gap:12px"><div style="flex:1"><div class="stat"><div class="v num">${comp ?? '–'}%</div><div class="k">right first time</div></div></div><div title="Daily right-first-time %, last ${daily.length} days">${sparkline(daily, lineColor(l.line))}</div></div>
+    <div class="bar-track"><b style="flex:${l.withinLimits};background:var(--ok-bar)"></b><b style="flex:${l.overLimit};background:var(--crit)"></b>${l.runs ? '' : '<b style="flex:1;background:#edf0f4"></b>'}</div>
+    <div class="stats"><div class="stat"><div class="v num">${fmtN(l.runs)}</div><div class="k">cleans</div></div><div class="stat"><div class="v num">${hours(l.overrunMinutes)}</div><div class="k">beyond limits</div></div><div class="stat"><div class="v num">${litres(l.drainedLitres)}</div><div class="k">drained</div></div></div>
+  </div>`;
+}
+
+/* =====================================================================  day drill-down */
+async function openDay(date) {
+  const m = $('modal'); m.innerHTML = '<div class="loading"><div class="spinner"></div></div>'; openModal();
+  const d = await api('/api/lines/day?date=' + date);
+  const comp = pct(d.totals.withinLimits, d.totals.runs);
+  m.innerHTML = `<div class="drawer-head" style="border-radius:18px 18px 0 0"><div class="grow"><div class="faint" style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Day breakdown${d.partial ? ' · in progress' : ''}</div><h3>${fmtDate(d.date)}</h3><div class="muted">${comp ?? '–'}% right first time</div></div><button class="x" onclick="closeAll()">×</button></div>
+  <div class="drawer-body">
+    <div class="facts"><div class="fact"><div class="k">Cleans</div><div class="v num">${fmtN(d.totals.runs)}</div></div><div class="fact"><div class="k">Over limit</div><div class="v num" style="color:var(--crit-ink)">${fmtN(d.totals.overLimit)}</div></div><div class="fact"><div class="k">Water drained</div><div class="v num">${litres(d.totals.drainedLitres)}</div></div><div class="fact"><div class="k">Plant water use</div><div class="v num">${litres(toL(d.totals.consumption, d.waterUnit))}</div></div></div>
+    <div class="card"><h2 style="margin-bottom:12px">By station</h2>${hbars(d.lines.map((l) => ({label: esc(lineName(l.line)), sub: `${l.runs} cleans`, value: l.overLimit, text: `${l.overLimit} over limit`, color: lineColor(l.line)})))}</div>
+    <div class="card"><h2 style="margin-bottom:10px">Cleans that ran over</h2>
+    ${d.overRuns.length ? `<table class="t"><tr><th>Asset</th><th>Step over limit</th><th class="r">Over by</th><th></th></tr>${d.overRuns.map((r) => `<tr class="click" data-alert="${esc(r.alerts[0]?.id || '')}"><td>${eqCell(r.objectId, r.line)}</td><td>${r.breaches.map((b) => `${esc(b.label)} <span class="faint num">${nf1.format(b.minutes)} / ${nf1.format(b.limit)} min</span>`).join('<br>')}</td><td class="r over num">+${nf1.format(r.breaches.reduce((s, b) => s + b.overMinutes, 0))} min</td><td class="r">${r.alerts.length ? '<span class="link">View →</span>' : ''}</td></tr>`).join('')}</table>` : '<div class="empty">All within limits</div>'}</div>
+  </div>`;
+  m.querySelectorAll('tr[data-alert]').forEach((tr) => tr.onclick = () => { if (tr.dataset.alert) { closeAll(); openAlert(tr.dataset.alert); } });
+}
+
+/* =====================================================================  plant floor */
+async function pageFloor(token) {
+  const O = await api(`/api/overview?${rangeQuery()}`);
+  if (token !== renderToken) return null;
+  S.cache.lineCodes = O.lines;
+  const sel = S.filters.floorLine || '';
+  const lines = O.lines.filter((l) => !sel || l === sel);
+  const tiles = (line) => O.objects.filter((o) => o.line === line).sort((a, b) => (b.running - a.running) || ((b.alerts.filter((x) => !x.acknowledgedAt).length) - (a.alerts.filter((x) => !x.acknowledgedAt).length)) || a.code.localeCompare(b.code)).map((o) => {
+    const open = o.alerts.filter((a) => !a.acknowledgedAt && !a.proposed).length;
+    const cls = o.running ? 'run' : open ? 'crit' : o.lastReadingAt ? '' : 'idle';
+    const st = o.running ? `<span class="pill info"><span class="live-pill" style="color:inherit"><span class="dot"></span></span>${esc(ACT_LABEL[o.activity] || 'Cleaning')}</span>`
+      : open ? `<span class="pill crit">${IC.warn}${open} open alert${open > 1 ? 's' : ''}</span>` : o.lastReadingAt ? `<span class="pill good">${IC.check}Within limits</span>` : '<span class="pill mute">No clean yet</span>';
+    return `<div class="tile ${cls}" data-obj="${esc(o.objectId)}" data-l="${esc(o.line)}"><div class="t1"><div class="ico">${kindIcon(o.code)}</div><div><div class="nm">${esc(o.name || o.code)}</div><div class="cd">${esc(o.code)}</div></div></div><div>${st}</div><div class="st faint">${o.running ? 'Started ' + fmtTime(o.runStartedAt) + ' · ' + esc(o.step || '') : o.lastReadingAt ? 'Last cleaned ' + ago(o.lastReadingAt) : ''}</div></div>`;
+  }).join('');
+  $('content').innerHTML = `
+    <div class="toolbar"><div class="seg" id="lineSeg"><button data-v="" class="${!sel ? 'on' : ''}">All stations</button>${O.lines.map((l) => `<button data-v="${esc(l)}" class="${sel === l ? 'on' : ''}">${esc(lineName(l))}</button>`).join('')}</div><div class="grow"></div>
+      <div class="legend"><span><i class="key" style="background:var(--brand)"></i>Cleaning now</span><span><i class="key" style="background:var(--crit)"></i>Needs review</span><span><i class="key" style="background:var(--good)"></i>Within limits</span></div></div>
+    ${lines.map((l) => `<div class="floor-line"><div class="floor-head"><span class="key" style="background:${lineColor(l)};width:12px;height:12px;border-radius:4px"></span><h2>${esc(lineName(l))}</h2><span class="faint">${esc(l)}</span></div><div class="tiles">${tiles(l)}</div></div>`).join('')}`;
+  $('lineSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { S.filters.floorLine = b.dataset.v; render(); });
+  $('content').querySelectorAll('.tile').forEach((t) => t.onclick = () => openEquipment(t.dataset.obj, t.dataset.l));
+  return null;
+}
+
+/* =====================================================================  alerts */
+async function pageAlerts(token) {
+  const O = await api(`/api/overview?${rangeQuery()}`);
+  if (token !== renderToken) return null;
+  S.cache.lineCodes = O.lines;
+  const f = S.filters.alerts;
+  let list = O.objects.flatMap((o) => o.alerts.filter((a) => !a.proposed).map((a) => ({...a, code: o.code, name: o.name})));
+  const counts = {open: list.filter((a) => !a.acknowledgedAt).length, done: list.filter((a) => a.acknowledgedAt).length};
+  list = list.filter((a) => (!f.line || a.line === f.line) && (f.state === 'all' || (f.state === 'open' ? !a.acknowledgedAt : !!a.acknowledgedAt)) && (!f.q || (a.name + a.code + a.phase).toLowerCase().includes(f.q.toLowerCase())));
+  list.sort((a, b) => dt(b.raisedAt) - dt(a.raisedAt));
+  const shown = list.slice(0, 200);
+  const overPct = (a) => a.limitMinutes ? Math.round(100 * (a.actualMinutes - a.limitMinutes) / a.limitMinutes) : null;
+  $('content').innerHTML = `
+  <div class="toolbar">
+    <div class="seg" id="stateSeg"><button data-v="open" class="${f.state === 'open' ? 'on' : ''}">To review · ${counts.open}</button><button data-v="done" class="${f.state === 'done' ? 'on' : ''}">Acknowledged · ${counts.done}</button><button data-v="all" class="${f.state === 'all' ? 'on' : ''}">All</button></div>
+    <select class="input" id="fLine"><option value="">All stations</option>${O.lines.map((l) => `<option value="${esc(l)}" ${f.line === l ? 'selected' : ''}>${esc(lineName(l))}</option>`).join('')}</select>
+    <div class="grow"></div><input class="input" id="fQ" placeholder="Search asset or step…" value="${esc(f.q)}" style="width:240px">
+  </div>
+  <div class="card" style="padding:12px 10px">
+    ${shown.length ? `<table class="t"><tr><th>Raised</th><th>Asset</th><th>Step</th><th class="r">Ran / limit</th><th class="r">Over</th><th>Status</th></tr>
+    ${shown.map((a) => `<tr class="click alert-row" data-id="${esc(a.id)}"><td class="num"><div>${fmtTime(a.raisedAt)}</div><div class="faint" style="font-size:12px">${fmtDay(a.raisedAt)}</div></td><td>${eqCell(a.objectId, a.line)}</td>
+      <td><div class="what">${esc(ACT_LABEL[a.phase] || a.phase)}</div><div class="faint" style="font-size:12px">Cycle ${a.cycleNumber}</div></td>
+      <td class="r num">${a.actualMinutes != null ? nf1.format(a.actualMinutes) : '–'}<span class="faint"> / ${a.limitMinutes != null ? nf1.format(a.limitMinutes) : '–'} min</span></td><td class="r num over">${overPct(a) != null ? '+' + overPct(a) + '%' : ''}</td>
+      <td>${a.acknowledgedAt ? `<span class="pill good">${IC.check}${esc(a.acknowledgedBy || 'Acknowledged')}</span>` : `<span class="pill crit">${IC.warn}To review</span>`}</td></tr>`).join('')}</table>
+    ${list.length > shown.length ? `<div class="faint" style="padding:12px">Latest 200 of ${fmtN(list.length)}</div>` : ''}`
+    : `<div class="empty" style="padding:50px">${IC.check.replace('<svg', '<svg width="28" height="28" style="color:var(--good)"')}<div style="margin-top:8px">No alerts</div></div>`}
+  </div>`;
+  $('stateSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { f.state = b.dataset.v; render(); });
+  $('fLine').onchange = (e) => { f.line = e.target.value; render(); };
+  let t; $('fQ').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; render().then(() => { const q = $('fQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }); }, 250); };
+  $('content').querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => openAlert(tr.dataset.id));
+  return null;
+}
+
+/* =====================================================================  alert drawer */
+async function openAlert(id) {
+  openDrawer('<div class="grow"><div class="spinner" style="margin:0"></div></div>', '');
+  let d;
+  try { d = await api('/api/alerts/' + encodeURIComponent(id) + '?others=all'); } catch (e) { $('drawerHead').innerHTML = `<div class="grow"><h3>Alert not available</h3><div class="muted">It may belong to an earlier replay pass.</div></div><button class="x" onclick="closeAll()">×</button>`; $('drawerBody').innerHTML = ''; return; }
+  S.cache.lineCodes = S.cache.lineCodes || [];
+  const a = d.alert, c = d.cycle, acts = (c?.activities || []).filter((x) => x.ran && x.activity !== 'Final Drain');
+  const final = (c?.activities || []).find((x) => x.activity === a.phase);
+  const ranMin = final?.minutes ?? a.actualMinutes, over = a.limitMinutes ? ranMin - a.limitMinutes : null;
+  $('drawerHead').innerHTML = `<div class="ico" style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--crit-soft);color:var(--crit-ink)">${kindIcon(a.code)}</div>
+    <div class="grow"><div class="faint" style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">${esc(lineName(a.line))} · Cycle ${a.cycleNumber}</div><h3>${esc(ACT_LABEL[a.phase] || a.phase)} ran ${over != null ? `${nf1.format(over)} min` : ''} over on ${esc(a.name)}</h3><div class="muted">Raised ${fmtWhen(a.raisedAt)} · ${esc(a.code)}</div></div>
+    <button class="x" onclick="closeAll()">×</button>`;
+  const maxM = Math.max(...acts.map((x) => Math.max(x.minutes || 0, x.limit || 0)), 1);
+  const ack = a.acknowledgedAt ? `<div class="card" style="border-color:#bbe5c9;background:var(--good-soft)"><div style="display:flex;gap:10px;align-items:center"><span class="pill good">${IC.check}Acknowledged</span><b>${esc(a.acknowledgedBy)}</b><span class="faint">${fmtWhen(a.acknowledgedAt)}</span></div>${a.acknowledgementNote ? `<div style="margin-top:8px">“${esc(a.acknowledgementNote)}”</div>` : ''}</div>`
+    : !can.write() ? `<div class="card"><h2 style="margin-bottom:6px">Acknowledge</h2><div class="faint">Your role is read-only. An operator or Tenant Admin can acknowledge this alert.</div></div>`
+    : `<div class="card"><h2 style="margin-bottom:12px">Acknowledge <span class="faint" style="font:500 13px var(--font)">as ${esc(S.me.displayName)}</span></h2>
+      <div class="ack-box" style="grid-template-columns:1fr auto"><input class="input" id="ackNote" maxlength="280" placeholder="Note (optional)"><button class="btn primary" id="ackBtn">${IC.check.replace('<svg', '<svg width="15" height="15"')}Acknowledge</button></div><div id="ackErr" class="over" style="margin-top:6px;font-size:13px"></div></div>`;
+  const P = {Temperature: ['Temperature', '°C', '#e8590c'], Action: ['Flow', 'L/h', 'var(--brand)'], Concentration: ['Conductivity', 'mS/cm', '#7c3aed'], Time: ['Time in step', 'min', 'var(--navy)']};
+  $('drawerBody').innerHTML = `
+    <div class="facts" style="grid-template-columns:repeat(3,1fr)">
+      <div class="fact"><div class="k">${esc(ACT_LABEL[a.phase])} ran</div><div class="v num over">${nf1.format(ranMin)} min</div></div>
+      <div class="fact"><div class="k">Limit</div><div class="v num">${nf1.format(a.limitMinutes)} min</div></div>
+      <div class="fact"><div class="k">Over by</div><div class="v num over">${over != null ? '+' + Math.round(100 * over / a.limitMinutes) + '%' : '–'}</div></div>
+    </div>
+    ${ack}
+    <div class="card"><div class="card-head"><div class="grow"><h2>Step by step</h2></div><div class="legend"><span><i class="key" style="background:var(--ok-bar)"></i>Within</span><span><i class="key" style="background:var(--crit)"></i>Over</span><span><i class="dash"></i>Limit</span></div></div>
+      <div class="steps">${acts.map((x) => `<div class="step"><div>${esc(x.label)}</div><div class="trk"><div class="fill" style="width:${100 * (x.minutes || 0) / maxM}%;background:${ACT_STEP_COLOR(x)}"></div>${x.limit ? `<div class="lim" style="left:${100 * x.limit / maxM}%"></div>` : ''}</div><div class="v num">${nf1.format(x.minutes || 0)}${x.limit ? ' / ' + nf1.format(x.limit) : ''} min</div></div>`).join('')}</div></div>
+    <div class="card"><div class="card-head"><div class="grow"><h2>Sensors during ${esc(ACT_LABEL[a.phase]).toLowerCase()}</h2></div><div class="legend"><span><i class="key" style="background:var(--ink-2);height:3px;width:14px"></i>Reading</span><span><i class="dash"></i>Limit</span></div></div>
+      <div class="mini-charts">${Object.keys(P).map((k) => `<div class="mini"><div class="h"><span class="grow">${P[k][0]}</span><span class="faint">${P[k][1]}</span></div><div class="chart" id="mc-${k}"></div></div>`).join('')}</div></div>
+    ${c?.flows?.length ? `<div class="card"><h2 style="margin-bottom:10px">Flow</h2>${c.flows.map((f) => `<div class="target-row" style="padding:6px 0"><b style="width:110px">${f.flow} flow</b><span class="num">${fmtN(f.medianActual)} L/h</span><span class="faint">ref. ${fmtN(f.reference)} L/h</span>${f.belowReference ? '<span class="pill warn">Below reference</span>' : '<span class="pill good">OK</span>'}</div>`).join('')}</div>` : ''}
+    ${c?.quality?.length ? `<div class="note-box"><b>Data quality:</b> ${c.quality.map((q) => esc(q.message) + ` (${q.count})`).join('; ')}. Excluded from charts.</div>` : ''}
+    <div class="card"><h2 style="margin-bottom:12px">History</h2><div class="timeline">${d.history.map((h) => `<div class="tl"><div class="d">${h.event === 'acknowledged' ? IC.user : h.event === 'alert_raised' ? IC.warn : IC.clock}</div><div><b>${esc(EVENT_LABEL[h.event] || h.event)}</b>${h.actor && h.actor !== 'monitor' ? ' by ' + esc(h.actor) : ''}<div class="faint" style="font-size:12px">${fmtWhen(h.plantTime)}</div></div></div>`).join('') || '<div class="faint">No history yet</div>'}</div></div>
+    ${d.otherAlerts.length ? `<div class="card"><h2 style="margin-bottom:10px">Earlier alerts on this asset · ${d.otherAlertCount}</h2>
+      <table class="t">${d.otherAlerts.filter((o) => !o.proposed).slice(0, 8).map((o) => `<tr class="click" data-other="${esc(o.id)}"><td class="num">${fmtWhen(o.raisedAt)}</td><td>${esc(ACT_LABEL[o.phase] || o.phase)}</td><td class="faint">Cycle ${o.cycleNumber}</td><td class="r">${o.acknowledgedAt ? '<span class="pill good">Acknowledged</span>' : '<span class="pill crit">Open</span>'}</td></tr>`).join('')}</table></div>` : ''}`;
+  const plaus = d.plausibleRanges || {};
+  const ok = (k, v) => v == null || !plaus[k] || (v >= plaus[k][0] && v <= plaus[k][1]) ? v : null;
+  Object.keys(P).forEach((k) => {
+    const tr = d.trends[k]; if (!tr) return;
+    const times = tr.actual.map((p) => p[0]);
+    const series = [{name: P[k][0], color: P[k][2], values: tr.actual.map((p) => ok(k, p[1]))}];
+    if (tr.setPoint?.length) series.push({name: 'Set point', color: 'var(--ink-2)', dash: '6 4', values: tr.setPoint.map((p) => p[1])});
+    if (k === 'Time' && a.limitMinutes) series.push({name: 'Limit', color: 'var(--ink-2)', dash: '6 4', values: times.map(() => a.limitMinutes)});
+    lineChart($('mc-' + k), {times, series, unit: P[k][1], height: 140, zero: k === 'Time' || k === 'Action', yFmt: (v) => k === 'Action' ? compact(v) : nf0.format(v)});
+  });
+  $('drawerBody').querySelectorAll('tr[data-other]').forEach((tr) => tr.onclick = () => openAlert(tr.dataset.other));
+  const btn = $('ackBtn');
+  if (btn) btn.onclick = async () => {
+    const note = $('ackNote').value.trim();
+    btn.disabled = true;
+    try { await postJSON(`/api/alerts/${encodeURIComponent(id)}/acknowledge`, {note: note || null}); toast('Acknowledged', `${ACT_LABEL[a.phase]} on ${a.name}`, 'good'); openAlert(id); refreshBadge(); render(); }
+    catch (e) { $('ackErr').textContent = e.message; btn.disabled = false; }
+  };
+}
+
+/* =====================================================================  equipment drawer */
+async function openEquipment(objectId, line) {
+  const [code, name] = splitObj(objectId);
+  openDrawer(`<div class="ico" style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand)">${kindIcon(code)}</div><div class="grow"><div class="faint" style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">${esc(lineName(line))}</div><h3>${esc(name)}</h3><div class="muted">${esc(code)}</div></div><button class="x" onclick="closeAll()">×</button>`, '<div class="loading"><div class="spinner"></div></div>');
+  const R = await api(`/api/runs?object=${encodeURIComponent(objectId)}&line=${encodeURIComponent(line)}&limit=30&summary=0`);
+  const runs = R.runs, ok = runs.filter((r) => r.status === 'OK').length;
+  const avgDur = runs.length ? runs.reduce((s, r) => s + (r.durationMinutes || 0), 0) / runs.length : null;
+  const water = runs.reduce((s, r) => s + (r.drainedLitres || 0), 0);
+  const perStep = {}; runs.forEach((r) => r.activities.forEach((a) => { if (a.breach) perStep[a.label] = (perStep[a.label] || 0) + 1; }));
+  const worst = Object.entries(perStep).sort((a, b) => b[1] - a[1])[0];
+  $('drawerBody').innerHTML = `
+    <div class="facts" style="grid-template-columns:repeat(3,1fr)"><div class="fact"><div class="k">Right first time</div><div class="v num">${runs.length ? pct(ok, runs.length) + '%' : '–'}</div><div class="faint" style="font-size:12px">last ${runs.length} cleans</div></div><div class="fact"><div class="k">Average clean</div><div class="v num">${avgDur ? nf0.format(avgDur) + ' min' : '–'}</div></div><div class="fact"><div class="k">Water drained</div><div class="v num">${litres(water)}</div></div></div>
+    ${worst ? `<div class="note-box" style="background:var(--crit-soft);color:var(--crit-ink)"><b>${esc(worst[0])}</b> over limit in ${worst[1]} of ${runs.length} cleans</div>` : ''}
+    <div class="card" style="padding:12px 10px"><table class="t"><tr><th>Clean</th><th>Steps</th><th class="r">Duration</th><th>Result</th></tr>
+    ${runs.map((r) => `<tr class="${r.alerts.length ? 'click' : ''}" data-alert="${esc(r.alerts[0]?.id || '')}"><td class="num" style="white-space:nowrap">${fmtWhen(r.start)}<div class="faint" style="font-size:12px">Cycle ${r.cycleNumber}</div></td><td>${stepStrip(r.activities, 150)}</td><td class="r num">${r.durationMinutes != null ? nf0.format(r.durationMinutes) + ' min' : '–'}</td><td>${r.status === 'OK' ? `<span class="pill good">${IC.check}Within limits</span>` : r.status === 'ALERT' ? `<span class="pill crit" title="${esc(r.activities.filter((a) => a.breach).map((a) => a.label).join(', '))}">${IC.warn}${r.activities.filter((a) => a.breach).length} step${r.activities.filter((a) => a.breach).length > 1 ? 's' : ''} over</span>` : '<span class="pill mute">Not checked</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No completed cleans yet</td></tr>'}</table></div>`;
+  $('drawerBody').querySelectorAll('tr[data-alert]').forEach((tr) => tr.onclick = () => { if (tr.dataset.alert) openAlert(tr.dataset.alert); });
+}
+
+/* =====================================================================  water */
+async function pageWater(token) {
+  const L = await api(`/api/lines?${rangeQuery()}&days=${S.period === 'all' ? 60 : S.period === '30d' ? 30 : 14}`);
+  if (token !== renderToken) return null;
+  S.cache.lineCodes = L.lines.map((l) => l.line);
+  const p = L.plant, days = L.history.days, t = L.targets || {};
+  const cons = p.consumption || {};
+  const byLine = L.lines.map((l) => ({name: lineName(l.line), color: lineColor(l.line), values: L.history.lines[l.line].drainedLitres}));
+  const dailyDrain = days.map((_, i) => byLine.reduce((s, se) => s + (se.values[i] || 0), 0));
+  const nDays = S.period === '24h' ? 1 : S.period === '7d' ? 7 : S.period === '30d' ? 30 : Math.max(1, Math.round((dt(S.status?.dataEnd) - dt(S.status?.dataStart)) / 864e5));
+  const recent = dailyDrain.slice(-Math.min(nDays, dailyDrain.length));
+  const avgDrain = p.drainedLitres / nDays;
+  const tgtD = t.drained?.value, tgtC = toL(t.consumed?.value, t.consumed?.unit || cons.unit);
+  const consVals = (L.history.consumption || []).map((v) => toL(v, cons.unit));
+  const cAvg = toL(cons.averagePerDay, cons.unit);
+  const daysOverC = tgtC ? consVals.slice(-Math.min(nDays, consVals.length)).filter((v) => v != null && v > tgtC).length : null;
+  const daysOverD = tgtD ? recent.filter((v) => v > tgtD).length : null;
+  $('content').innerHTML = `
+  <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+    <div class="card kpi"><div class="label">Drained by CIP</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${esc(PERIOD_TEXT[S.period].replace(/^in the /, ''))}</div></div>
+    <div class="card kpi"><div class="label">Drained per day</div><div class="value num">${litres(avgDrain).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${tgtD ? `${daysOverD} of ${recent.length} days over target` : 'average'}</div></div>
+    <div class="card kpi"><div class="label">Plant use per day</div><div class="value num">${cAvg != null ? litres(cAvg).replace(/ L$/, '<small>L</small>') : '–'}</div><div class="foot">${tgtC ? `${daysOverC} days over target` : cons.available ? 'site meter average' : 'No meter data'}</div></div>
+  </div>
+  <div class="card"><div class="card-head"><div class="grow"><h2>Drained per day</h2></div><div class="legend">${byLine.map((s) => `<span><i class="key" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}${tgtD ? '<span><i class="dash"></i>Target</span>' : ''}</div></div><div class="chart" id="chDrain"></div></div>
+  <div class="grid g2e">
+    <div class="card"><div class="card-head"><div class="grow"><h2>Plant use per day</h2></div>${tgtC ? '<div class="legend"><span><i class="dash"></i>Target</span></div>' : ''}</div><div class="chart" id="chCons"></div></div>
+    <div class="card"><div class="card-head"><div class="grow"><h2>Biggest users</h2></div></div><div id="topWater"></div></div>
+  </div>
+  <div class="grid g2e">
+    <div class="card"><div class="card-head"><div class="grow"><h2>Drained by step</h2></div></div><div id="stepWater"></div></div>
+    <div class="card"><h2 style="margin-bottom:14px">Daily targets</h2>
+      <div class="target-row" style="margin-bottom:10px"><b style="width:120px">CIP drained</b><input class="input num" id="tD" type="number" min="0" placeholder="e.g. 5000" value="${tgtD ?? ''}"><span class="faint">L / day</span></div>
+      <div class="target-row" style="margin-bottom:14px"><b style="width:120px">Plant use</b><input class="input num" id="tC" type="number" min="0" placeholder="e.g. 300000" value="${tgtC != null ? Math.round(tgtC) : ''}"><span class="faint">L / day</span></div>
+      <div class="target-row">${can.write() ? '<button class="btn primary" id="tSave">Save targets</button>' : '<span class="faint">Read-only: an operator or Tenant Admin sets targets.</span>'}<span id="tMsg" class="faint"></span></div></div>
+  </div>`;
+  const draw = () => {
+    columnChart($('chDrain'), {labels: days, stacked: true, height: 240, series: byLine, target: tgtD ? {value: tgtD, label: 'Target'} : null, yFmt: compact,
+      tooltip: (i) => `<div class="tt">${fmtDate(days[i])}</div>${byLine.map((s) => tipRow(s.color, s.name, litres(s.values[i]))).join('')}${tipRow('transparent', 'Total', litres(dailyDrain[i]))}`, onClick: (i) => openDay(days[i])});
+    if (consVals.some((v) => v != null)) columnChart($('chCons'), {labels: days, height: 220, series: [{name: 'Plant use', color: 'var(--navy)', values: consVals}], yFmt: compact, target: tgtC ? {value: tgtC, label: 'Target'} : null,
+      tooltip: (i) => `<div class="tt">${fmtDate(days[i])}</div>${tipRow('var(--s1)', 'Plant use', consVals[i] == null ? 'not complete' : litres(consVals[i]))}`});
+    else $('chCons').innerHTML = '<div class="empty">No meter readings for these days</div>';
+  };
+  draw(); S.redraw = draw;
+  const top = (p.drainedByObject || []).slice(0, 6).map((o) => ({label: esc(o.name), sub: esc(lineName(o.line)), value: o.drainedLitres, text: litres(o.drainedLitres), color: 'var(--brand)', onclick: () => openEquipment(o.objectId, o.line)}));
+  $('topWater').innerHTML = hbars(top); bindHbars($('topWater'), top);
+  $('stepWater').innerHTML = hbars(Object.entries(p.drainedByActivity || {}).map(([k, v]) => ({label: esc(ACT_LABEL[k] || k), value: v, text: litres(v), color: 'var(--s1)'})));
+  if (!can.write()) { $('tD').disabled = $('tC').disabled = true; }
+  if ($('tSave')) $('tSave').onclick = async () => {
+    const num = (v) => v === '' ? null : Number(v);
+    try { await postJSON('/api/targets', {drained: num($('tD').value), consumed: num($('tC').value) == null ? null : num($('tC').value) / (L_PER[cons.unit] ?? 1)}); toast('Targets saved', 'Added to the audit trail', 'good'); render(); }
+    catch (e) { $('tMsg').textContent = e.message; }
+  };
+  return null;
+}
+
+/* =====================================================================  runs */
+async function pageRuns(token) {
+  const f = S.filters.runs;
+  const R = await api(`/api/runs?${rangeQuery()}&limit=300&summary=0${f.line ? '&line=' + encodeURIComponent(f.line) : ''}`);
+  if (token !== renderToken) return null;
+  if (!S.cache.lineCodes) S.cache.lineCodes = [...new Set(R.runs.map((r) => r.line))].sort();
+  let runs = R.runs.filter((r) => !f.status || r.status === f.status);
+  const ok = R.runs.filter((r) => r.status === 'OK').length, al = R.runs.filter((r) => r.status === 'ALERT').length;
+  $('content').innerHTML = `
+  <div class="toolbar">
+    <div class="seg" id="stSeg"><button data-v="" class="${!f.status ? 'on' : ''}">All · ${R.runs.length}</button><button data-v="OK" class="${f.status === 'OK' ? 'on' : ''}">Within limits · ${ok}</button><button data-v="ALERT" class="${f.status === 'ALERT' ? 'on' : ''}">Over limit · ${al}</button></div>
+    <select class="input" id="rLine"><option value="">All stations</option>${(S.cache.lineCodes || []).map((l) => `<option value="${esc(l)}" ${f.line === l ? 'selected' : ''}>${esc(lineName(l))}</option>`).join('')}</select>
+    <div class="grow"></div><div class="legend"><span><i class="key" style="background:var(--ok-bar)"></i>Within</span><span><i class="key" style="background:var(--crit)"></i>Over limit</span></div>
+  </div>
+  <div class="card" style="padding:12px 10px">${runs.length ? `<table class="t"><tr><th>Finished</th><th>Asset</th><th>Steps</th><th class="r">Duration</th><th class="r">Water</th><th>Result</th></tr>
+    ${runs.slice(0, 300).map((r) => `<tr class="click" data-obj="${esc(r.objectId)}" data-l="${esc(r.line)}" data-alert="${esc(r.alerts[0]?.id || '')}"><td class="num">${fmtTime(r.end)}<div class="faint" style="font-size:12px">${fmtDay(r.end)}</div></td><td>${eqCell(r.objectId, r.line)}</td><td>${stepStrip(r.activities)}</td><td class="r num">${r.durationMinutes != null ? nf0.format(r.durationMinutes) + ' min' : '–'}</td><td class="r num">${litres(r.drainedLitres)}</td>
+      <td>${r.status === 'OK' ? `<span class="pill good">${IC.check}Within limits</span>` : r.status === 'ALERT' ? `<span class="pill crit">${IC.warn}${r.activities.filter((a) => a.breach).length} step${r.activities.filter((a) => a.breach).length > 1 ? 's' : ''} over</span>` : '<span class="pill mute">Not checked</span>'}</td></tr>`).join('')}</table>`
+    : '<div class="empty" style="padding:50px">No completed cleans</div>'}</div>`;
+  $('stSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { f.status = b.dataset.v; render(); });
+  $('rLine').onchange = (e) => { f.line = e.target.value; render(); };
+  $('content').querySelectorAll('tr[data-obj]').forEach((tr) => tr.onclick = () => tr.dataset.alert ? openAlert(tr.dataset.alert) : openEquipment(tr.dataset.obj, tr.dataset.l));
+  return null;
+}
+
+/* =====================================================================  audit */
+async function pageAudit(token) {
+  const f = S.filters.audit;
+  const A = await api(`/api/audit?limit=300&facets=1${f.event ? '&event=' + f.event : ''}`);
+  if (token !== renderToken) return null;
+  const events = A.facets?.events || [];
+  const csv = `/api/audit.csv${f.event ? '?event=' + f.event : ''}`;
+  const detail = (e) => {
+    const d = e.details || {};
+    if (e.event === 'alert_raised') return `${esc(ACT_LABEL[d.phase] || d.phase || '')} · ${d.actualMinutes != null ? nf1.format(d.actualMinutes) : '–'} min against a ${d.limitMinutes != null ? nf1.format(d.limitMinutes) : '–'} min limit`;
+    if (e.event === 'acknowledged') return d.note ? '“' + esc(d.note) + '”' : 'No note';
+    if (e.event === 'target_changed') return `${esc(d.target || '')} ${d.value != null ? '→ ' + litres(toL(d.value, d.unit)) : 'cleared'}`;
+    return '';
+  };
+  $('content').innerHTML = `
+  <div class="toolbar"><select class="input" id="aEv"><option value="">All events</option>${events.map((e) => `<option value="${esc(e)}" ${f.event === e ? 'selected' : ''}>${esc(EVENT_LABEL[e] || e)}</option>`).join('')}</select>
+    <span class="faint">${fmtN(A.total)} entries</span><div class="grow"></div><button class="btn" id="csvBtn">${IC.download}Export CSV</button></div>
+  <div class="card" style="padding:12px 10px"><table class="t"><tr><th>#</th><th>Time</th><th>Event</th><th>Asset</th><th>Details</th><th>By</th></tr>
+  ${A.entries.map((e) => `<tr class="${e.alertId ? 'click' : ''}" data-alert="${esc(e.alertId || '')}"><td class="faint num">${e.seq}</td><td class="num">${fmtWhen(e.plantTime)}</td><td><span class="pill ${e.event === 'alert_raised' ? 'crit' : e.event === 'acknowledged' ? 'good' : 'mute'}">${esc(EVENT_LABEL[e.event] || e.event)}</span></td><td>${e.objectId ? eqCell(e.objectId, e.line) : '<span class="faint">–</span>'}</td><td class="muted">${detail(e)}</td><td>${esc(e.actor === 'monitor' ? 'Rinsewise' : e.actor === 'system' ? 'System' : e.actor || '')}</td></tr>`).join('')}</table></div>`;
+  $('aEv').onchange = (e) => { f.event = e.target.value; render(); };
+  $('csvBtn').onclick = async () => {
+    const r = await apiFetch(csv); const blob = await r.blob();
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'audit-log.csv';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  $('content').querySelectorAll('tr[data-alert]').forEach((tr) => tr.onclick = () => { if (tr.dataset.alert) openAlert(tr.dataset.alert); });
+  return null;
+}
+
+/* =====================================================================  drawer, modal, toast */
+function openDrawer(head, body) { $('drawerHead').innerHTML = head; $('drawerBody').innerHTML = body; $('drawer').classList.add('on'); $('scrim').classList.add('on'); $('drawerBody').scrollTop = 0; }
+function openModal() { $('modal').classList.add('on'); $('scrim').classList.add('on'); }
+function closeAll() {
+  $('modal').style.width = '';
+  $('drawer').classList.remove('on'); $('modal').classList.remove('on'); $('scrim').classList.remove('on'); hideTip();
+  if (/alert=/.test(location.hash)) history.replaceState(null, '', '#/' + S.page);
+}
+$('scrim').onclick = closeAll;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+function toast(head, body, kind, onclick) {
+  const t = document.createElement('div'); t.className = 'toast';
+  if (kind === 'good') t.style.borderLeftColor = 'var(--good)';
+  t.innerHTML = `<div class="h" style="${kind === 'good' ? 'color:var(--good-ink)' : ''}">${esc(head)}</div><div class="b">${esc(body)}</div>`;
+  t.onclick = () => { t.remove(); onclick && onclick(); };
+  $('toasts').prepend(t); while ($('toasts').children.length > 3) $('toasts').lastChild.remove();
+  setTimeout(() => t.remove(), 7000);
+}
+function showIntro() {
+  const s = S.site;
+  $('modal').innerHTML = `<div class="intro">
+    <img src="${esc(TENANT.logos.main.url)}" alt="" style="max-height:44px;max-width:220px">
+    <h2>Welcome to ${esc(TENANT.name)}</h2>
+    <p>Every CIP clean, checked step by step against its validated limit, as it happens.</p>
+    <div class="intro-grid">
+      <div class="card"><div class="ic">${IC.bolt}</div><b>Live</b><span>Checked minute by minute.</span></div>
+      <div class="card"><div class="ic">${IC.spark}</div><b>Evidence</b><span>Sensor data behind every alert.</span></div>
+      <div class="card"><div class="ic">${IC.audit.replace('viewBox', 'width="19" height="19" viewBox')}</div><b>Audit-ready</b><span>Named, time-stamped, exportable.</span></div>
+    </div>
+    ${S.status?.mode === 'replay' ? `<div class="note-box" style="margin-bottom:22px"><b>Demo:</b> real dairy CIP data, anonymised, replayed at ${S.status?.speed || 60}×.</div>` : '<div style="height:6px"></div>'}
+    <button class="btn primary" onclick="localStorage.setItem('rw-intro:' + TENANT.urlId,'1');closeAll()">Explore →</button></div>`;
+  openModal();
+}
+$('aboutBtn').onclick = showIntro;
+
+/* =====================================================================  polling */
+async function refreshStatus() {
+  try { S.status = await api('/api/status'); renderClock(); } catch (e) { $('liveText').textContent = 'Offline'; $('livePill').className = 'live-pill idle'; }
+}
+async function refreshBadge() {
+  try {
+    const O = await api('/api/overview?period=24h');
+    S.cache.lineCodes = S.cache.lineCodes || O.lines;
+    const alerts = O.objects.flatMap((o) => o.alerts.filter((a) => !a.proposed).map((a) => ({...a, name: o.name})));
+    const L = await api(`/api/overview?${rangeQuery()}`);
+    S.cache.unack = L.summary.unacknowledgedAlerts;
+    renderNav();
+    if (S.seen && S.status?.state === 'live') {
+      alerts.filter((a) => !S.seen.has(a.id)).slice(0, 3).forEach((a) => toast('New alert · ' + lineName(a.line), `${ACT_LABEL[a.phase] || a.phase} over limit on ${a.name}`, 'crit', () => openAlert(a.id)));
+    }
+    S.seen = new Set(alerts.map((a) => a.id));
+  } catch (e) { /* keep the last badge */ }
+}
+let tick = 0;
+setInterval(async () => {
+  if (!S.me) return;   // nothing to poll on the sign-in page
+  await refreshStatus();
+  if (++tick % 3 === 0) {
+    await refreshBadge();
+    const busy = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && $('content').contains(document.activeElement);
+    if (!busy && !['audit', 'users'].includes(S.page) && document.visibilityState === 'visible' && !$('modal').classList.contains('on')) render(false);
+  }
+}, 2500);
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => S.redraw && $('content').querySelector('.chart') && render(false), 150); });
+
+/* =====================================================================  boot */
+/* =====================================================================  sign-in, branding, user */
+function showLogin() {
+  const T = TENANT, expired = /expired=1/.test(location.search);
+  document.title = `Sign in · ${T.name}`;
+  $('loginRoot').innerHTML = `<div class="login">
+    <div class="login-form">
+      <img class="logo" src="${esc(T.logos.signin.url)}" alt="${esc(T.name)}">
+      <h1>Sign in</h1><p class="tag">to ${esc(T.name)}</p>
+      <form id="loginForm" autocomplete="on" novalidate>
+        <label for="lu">Username</label><input class="input" id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="lp">Password</label><input class="input" id="lp" type="password" name="password" autocomplete="current-password" required>
+        <div class="err" id="lerr" role="alert">${expired ? 'Your session ended. Please sign in again.' : ''}</div>
+        <button class="btn primary" id="lbtn" type="submit">Sign in</button>
+      </form>
+      <div class="powered">Powered by <img src="/static/brand/encytics-logo.png" alt="Encytics"></div>
+    </div>
+    <div class="login-art"><img src="${esc(T.logos.dark.url)}" alt="" style="position:absolute;top:56px;left:56px;max-height:40px;max-width:240px">
+      <div class="q">${esc(T.headline)}</div><div class="s">${esc(T.tagline)}</div></div>
+  </div>`;
+  $('lu').focus();
+  $('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const username = $('lu').value.trim(), password = $('lp').value;
+    if (!username || !password) { $('lerr').textContent = 'Enter your username and password.'; return; }
+    $('lbtn').disabled = true; $('lerr').textContent = '';
+    try {
+      const r = await fetch('/api/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({urlId: T.urlId, username, password})});
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b.error || 'Sign-in failed');
+      localStorage.setItem(TOKEN_KEY, b.token);
+      location.replace(BASE + '#/overview');
+    } catch (err) { $('lerr').textContent = err.message; $('lbtn').disabled = false; $('lp').select(); }
+  };
+}
+const initials = (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+function renderBrand() {
+  const T = TENANT, dark = RwTheme.palette(T.theme).dark;
+  const logo = dark ? T.logos.dark : T.logos.main;
+  $('brand').innerHTML = `<img class="brand-logo" src="${esc(logo.url)}" alt="${esc(T.name)}"><div class="brand-tag">${esc(T.tagline)}</div>`;
+  $('reportLogo').src = T.logos.report.url;
+}
+function renderUser() {
+  const u = S.me;
+  $('userCard').innerHTML = `<div class="av">${esc(initials(u.displayName))}</div><div style="min-width:0"><div class="nm">${esc(u.displayName)}</div><div class="rl">${esc(u.roleLabel)}</div></div><button class="out" id="signOutBtn" title="Sign out" aria-label="Sign out">${IC.logout}</button>`;
+  $('signOutBtn').onclick = () => signOut(false);
+}
+
+/* =====================================================================  users (Tenant Admin only) */
+async function pageUsers(token) {
+  const U = await api('/api/users');
+  if (token !== renderToken) return null;
+  const roles = U.roles;
+  const row = (u) => {
+    const self = u.id === S.me.id;
+    return `<tr><td><div class="eq"><div class="ico" style="font-weight:700;font-size:12px">${esc(initials(u.displayName))}</div><div><div class="nm">${esc(u.displayName)}${self ? ' <span class="faint" style="font-weight:500">(you)</span>' : ''}</div><div class="cd">${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div></div></div></td>
+      <td><span class="role ${esc(u.role)}">${esc(u.roleLabel)}</span></td>
+      <td>${u.status === 'active' ? `<span class="pill good">${IC.check}Active</span>` : '<span class="pill mute">Disabled</span>'}</td>
+      <td class="faint num">${u.lastLoginAt ? fmtWhen(u.lastLoginAt) : 'Never'}</td>
+      <td><div class="row-actions">
+        <button class="btn sm" data-act="edit" data-id="${u.id}">Edit</button>
+        <button class="btn sm" data-act="password" data-id="${u.id}">Reset password</button>
+        ${self ? '' : `<button class="btn sm" data-act="${u.status === 'active' ? 'disable' : 'enable'}" data-id="${u.id}">${u.status === 'active' ? 'Disable' : 'Enable'}</button>
+        <button class="btn sm danger" data-act="delete" data-id="${u.id}">Delete</button>`}
+      </div></td></tr>`;
+  };
+  $('content').innerHTML = `
+  <div class="toolbar"><span class="faint">${U.users.length} user${U.users.length === 1 ? '' : 's'} · Tenant Admins manage users; operators acknowledge alerts and set targets; viewers are read-only</span><div class="grow"></div><button class="btn primary" id="addUser">+ Add user</button></div>
+  <div class="card" style="padding:12px 10px"><table class="t"><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>${U.users.map(row).join('')}</table></div>`;
+  $('addUser').onclick = () => userDialog(null, roles);
+  $('content').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    const u = U.users.find((x) => String(x.id) === b.dataset.id);
+    try {
+      if (b.dataset.act === 'edit') return userDialog(u, roles);
+      if (b.dataset.act === 'password') return passwordDialog(u);
+      if (b.dataset.act === 'delete') return confirmDialog(`Delete ${u.displayName}?`, `${u.username} will no longer be able to sign in. Their name stays on audit entries they made.`, 'Delete user', async () => { await api(`/api/users/${u.id}`, {method: 'DELETE'}); toast('User deleted', u.displayName, 'good'); render(); });
+      await postJSON(`/api/users/${u.id}/status`, {status: b.dataset.act === 'disable' ? 'disabled' : 'active'});
+      toast(b.dataset.act === 'disable' ? 'User disabled' : 'User enabled', u.displayName, 'good'); render();
+    } catch (e) { toast('Could not update user', e.message, 'crit'); }
+  });
+  return null;
+}
+function dialog(html, width = 560) {
+  const m = $('modal'); m.style.width = `min(${width}px, 94vw)`;
+  m.innerHTML = `<div class="dialog" style="padding:26px 28px">${html}</div>`; openModal(); return m;
+}
+const dialogHead = (title, sub) => `<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:16px"><div class="grow" style="flex:1"><h2 style="font-family:var(--display);margin:0;font-size:20px">${title}</h2>${sub ? `<div class="muted" style="margin-top:2px">${sub}</div>` : ''}</div><button class="x" onclick="closeAll()">×</button></div>`;
+const dialogFoot = (primary) => `<div class="over" id="dErr" style="min-height:18px;margin-top:12px;font-size:13px"></div><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px"><button class="btn" onclick="closeAll()">Cancel</button><button class="btn primary" id="dOk">${primary}</button></div>`;
+function userDialog(u, roles) {
+  const self = u && u.id === S.me.id;
+  dialog(`${dialogHead(u ? 'Edit user' : 'Add user', u ? esc(u.username) : 'They sign in at this tenant\'s link with the username and password you set.')}
+    <div class="form-grid">
+      ${u ? '' : '<label>Username<input class="input" id="fU" autocapitalize="none" spellcheck="false" placeholder="e.g. j.smith"></label>'}
+      <label class="${u ? 'full' : ''}">Display name<input class="input" id="fN" value="${esc(u?.displayName || '')}" placeholder="Shown on acknowledgements"></label>
+      <label>Email (optional)<input class="input" id="fE" type="email" value="${esc(u?.email || '')}"></label>
+      <label>Role<select class="input" id="fR" ${self ? 'disabled title="You cannot change your own role"' : ''}>${Object.entries(roles).map(([k, l]) => `<option value="${k}" ${(u?.role || 'operator') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${u ? '' : '<label class="full">Password<input class="input" id="fP" type="password" autocomplete="new-password" placeholder="At least 6 characters"></label>'}
+    </div>${dialogFoot(u ? 'Save' : 'Add user')}`);
+  $('dOk').onclick = async () => {
+    const body = {displayName: $('fN').value.trim(), email: $('fE').value.trim() || null};
+    if (!self) body.role = $('fR').value;
+    try {
+      if (u) await postJSON(`/api/users/${u.id}`, body, 'PATCH');
+      else await postJSON('/api/users', {...body, username: $('fU').value.trim().toLowerCase(), password: $('fP').value});
+      closeAll(); toast(u ? 'User updated' : 'User added', body.displayName, 'good'); render();
+    } catch (e) { $('dErr').textContent = e.message; }
+  };
+}
+function passwordDialog(u) {
+  dialog(`${dialogHead('Reset password', `${esc(u.displayName)} is signed out everywhere and uses the new password next time.`)}
+    <div class="form-grid"><label class="full">New password<input class="input" id="fP" type="password" autocomplete="new-password" placeholder="Leave empty to generate one"></label></div>
+    ${dialogFoot('Reset password')}`);
+  $('dOk').onclick = async () => {
+    try {
+      const pw = $('fP').value;
+      const r = await postJSON(`/api/users/${u.id}/password`, pw ? {password: pw} : {});
+      if (r.password) dialog(`${dialogHead('New password', `Give this to ${esc(u.displayName)}. It is shown only once.`)}<div class="secret">${esc(r.password)}</div><div style="display:flex;justify-content:flex-end;margin-top:18px"><button class="btn primary" onclick="closeAll()">Done</button></div>`);
+      else { closeAll(); toast('Password reset', u.displayName, 'good'); }
+    } catch (e) { $('dErr').textContent = e.message; }
+  };
+}
+function confirmDialog(title, text, action, run) {
+  dialog(`${dialogHead(esc(title), esc(text))}${dialogFoot(esc(action))}`, 480);
+  $('dOk').classList.add('danger'); $('dOk').style.background = 'var(--crit)'; $('dOk').style.borderColor = 'var(--crit)'; $('dOk').style.color = '#fff';
+  $('dOk').onclick = async () => { try { await run(); closeAll(); } catch (e) { $('dErr').textContent = e.message; } };
+}
+
+/* =====================================================================  boot */
+(async function boot() {
+  if (!TENANT) return;
+  RwTheme.apply(document.documentElement, TENANT.theme);
+  $('favicon').href = TENANT.logos.icon.url;
+  if (!location.pathname.endsWith('/') && !/\/login$/.test(location.pathname)) { location.replace(BASE + location.search + location.hash); return; }
+  if (/\/login$/.test(location.pathname)) {
+    if (TOKEN && !/expired=1/.test(location.search)) { location.replace(BASE + '#/overview'); return; }
+    return showLogin();
+  }
+  if (!TOKEN) { location.replace(BASE + 'login'); return; }
+  try { S.me = (await api('/api/auth/me')).user; } catch (e) { return; }
+  if (S.me.role === 'admin') PAGES.push({id: 'users', label: 'Users', icon: IC.users});
+  $('appRoot').hidden = false;
+  renderBrand(); renderUser();
+  $('printBtn').onclick = () => { $('printMeta').textContent = `${TENANT.name} · ${new Date().toLocaleString('en-GB')}`; window.print(); };
+  try { S.site = await api('/api/site'); } catch (e) { S.site = {product: TENANT.name, tagline: '', plant: '', lines: {}}; }
+  $('plantName').textContent = S.site.plant; $('plantSub').textContent = S.site.location || '';
+  await refreshStatus();
+  if (!location.hash) history.replaceState(null, '', BASE + '#/overview');
+  route();
+  refreshBadge();
+  if (!localStorage.getItem('rw-intro:' + TENANT.urlId)) setTimeout(showIntro, 500);
+})();
+</script>
+</body>
+</html>

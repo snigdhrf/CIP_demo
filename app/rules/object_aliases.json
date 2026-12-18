@@ -1,0 +1,4 @@
+{
+  "_about": "Optional: map a log equipment name to a reference-workbook row when their equipment codes do not match (for example a row typed by hand). Used only when the code match finds nothing.",
+  "aliases": {}
+}

@@ -1,0 +1,12 @@
+{
+  "_about": "Branding and display names shown in the app. Copy this file next to a client's data and edit it to personalise a demo.",
+  "product": "Rinsewise",
+  "tagline": "CIP intelligence for food & beverage plants",
+  "plant": "Northfield Dairy",
+  "location": "Demo site",
+  "lines": {
+    "CIP-1": {"name": "Intake & Raw Milk", "description": "Milk intake, silo return and raw milk silos"},
+    "CIP-2": {"name": "Pasteurisation", "description": "Pasteuriser 1, buffer tanks and transfer lines"},
+    "CIP-3": {"name": "Blending & Filling", "description": "Pasteuriser 2, mix and blend tanks, filler feeds"}
+  }
+}

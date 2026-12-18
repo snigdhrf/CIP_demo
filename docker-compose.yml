@@ -1,0 +1,100 @@
+# Rinsewise (multi-tenant): `docker compose up -d --build`, then open http://<host>:8080/platform
+# Same command on a Mac (Docker Desktop or Colima) and on EC2. Settings come from .env (copy .env.example).
+#
+#   db         PostgreSQL 16. Schema public = platform tables (tenants, platform_users); t_<code> = one tenant each.
+#   rinsewise  web app and API (port 8000 in the container, ${RINSEWISE_PORT:-8080} on the host). Waits for db.
+#   tests      tenant-isolation tests, only with: docker compose --profile test run --rm tests
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: rinsewise-db
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
+      POSTGRES_USER: "${POSTGRES_USER:-rinsewise}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rinsewise}"
+    volumes:
+      - rinsewise-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  rinsewise:
+    build:
+      context: ./app
+      target: runtime
+    image: rinsewise:latest
+    container_name: rinsewise
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${RINSEWISE_PORT:-8080}:8000"
+    volumes:
+      - rinsewise-files:/files                      # uploads: tenants/t_<code>/branding/ and tenants/t_<code>/data/
+      - ${DEMO_DATA:-./demo-data}:/seed-data:ro     # files that seed the Rinsewise demo tenant's CIP data
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
+      POSTGRES_USER: "${POSTGRES_USER:-rinsewise}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rinsewise}"
+      JWT_SECRET: "${JWT_SECRET:-}"                  # CHANGE before going live (empty = dev secret and a warning)
+      PLATFORM_ADMIN_USERNAME: "${PLATFORM_ADMIN_USERNAME:-tenantadmin}"
+      PLATFORM_ADMIN_PASSWORD: "${PLATFORM_ADMIN_PASSWORD:-demo123}"   # CHANGE before going live
+      SEED_DEMO: "${SEED_DEMO:-1}"
+      DEMO_TENANT_ID: "${DEMO_TENANT_ID:-s0qo2jrloryv}"   # stable demo link: /s0qo2jrloryv/login
+      DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-demo123}"
+      DEMO_DATA_DIR: /seed-data
+      CIP_SPEED: "${CIP_SPEED:-60}"                  # x real time; 60 = a plant day in 24 minutes
+      CIP_START: "${CIP_START:-}"                    # empty = start 2 days before the end of the data
+      CIP_ALIGN_TO_TODAY: "${CIP_ALIGN_TO_TODAY:-1}" # 1 = shift replayed data so it always ends today
+      CIP_WATER_UNIT: "${CIP_WATER_UNIT:-m³}"
+      CIP_PROPOSED_RULES: "${CIP_PROPOSED_RULES:-show}"   # off | show | alert (suggested T/A/C rules)
+      # Teams / email alerts for the demo tenant (see app/cip_alerting/notify.py)
+      CIP_TEAMS_WEBHOOK: "${CIP_TEAMS_WEBHOOK:-}"
+      CIP_PUBLIC_URL: "${CIP_PUBLIC_URL:-}"
+      CIP_SMTP_HOST: "${CIP_SMTP_HOST:-}"
+      CIP_SMTP_PORT: "${CIP_SMTP_PORT:-587}"
+      CIP_SMTP_USER: "${CIP_SMTP_USER:-}"
+      CIP_SMTP_PASSWORD: "${CIP_SMTP_PASSWORD:-}"
+      CIP_SMTP_FROM: "${CIP_SMTP_FROM:-}"
+      CIP_SMTP_TO: "${CIP_SMTP_TO:-}"
+      CIP_NOTIFY_IN_REPLAY: "${CIP_NOTIFY_IN_REPLAY:-0}"
+      TZ: "${TZ:-UTC}"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+
+  tests:
+    profiles: ["test"]
+    build:
+      context: ./app
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_USER: "${POSTGRES_USER:-rinsewise}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rinsewise}"
+      POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
+      TEST_DATABASE: rinsewise_test      # the tests create, use and drop their own database; app data is untouched
+      FILES_ROOT: /tmp/files
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001
+
+volumes:
+  rinsewise-pg:
+  rinsewise-files:

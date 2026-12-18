@@ -1,0 +1,22 @@
+# Keep the build context small and free of client data.
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.DS_Store
+.git
+.gitignore
+output/
+outputs/
+datasets/
+state/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.xlsx
+**/*.ipynb
+docs/
+Dockerfile
+.dockerignore
+README.md
+demo-data/
+!seed/empty-reference.xlsx
