@@ -1,0 +1,12 @@
+Every day, your plant runs dozens of cleans. <break time="0.4s" /> Each one protects your product, your brand, and your customers. <break time="0.7s" />
+But the data behind them sits in logs nobody has time to read. <break time="0.4s" /> Overruns go unnoticed. <break time="0.25s" /> Water goes down the drain. <break time="0.25s" /> And every audit means days of digging. <break time="1.0s" />
+Meet Rinsewise. <break time="0.5s" /> CIP intelligence for food and beverage plants. <break time="0.8s" />
+One screen shows how your cleaning is really performing. <break time="0.2s" /> Right first time, hours lost to overruns, and what still needs review. <break time="0.5s" />
+The plant floor shows every tank and line, live. <break time="0.3s" /> See what is cleaning now, and which assets keep running over. <break time="0.5s" />
+The moment a step runs over its validated limit, the right people know, <break time="0.2s" /> with the temperature, flow and conductivity behind it. <break time="0.5s" />
+Quality teams review it in one click. <break time="0.2s" /> Every decision is signed and time-stamped. <break time="0.5s" />
+Run history keeps every clean, so you can fix the root cause, not just the symptom. <break time="0.5s" />
+And when the auditor arrives, the evidence is already there. <break time="0.2s" /> Export it in seconds. <break time="0.6s" />
+Every minute of overrun costs water, chemicals and energy. <break time="0.2s" /> Rinsewise tracks every litre, against the targets you set. <break time="0.8s" />
+Quality gets proof. <break time="0.35s" /> Operations gets time back. <break time="0.35s" /> Sustainability gets the numbers. <break time="0.9s" />
+Rinsewise. <break time="0.4s" /> Every clean, checked as it happens.

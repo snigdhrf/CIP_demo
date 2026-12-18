@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rinsewise promo</title>
+<!-- A deterministic animation: render(t) draws the frame for time t (seconds). render.mjs steps t at 30 fps
+     and screenshots each frame; ffmpeg turns the frames and the audio mix into the video. -->
+<style>
+@font-face { font-family: 'Inter'; src: url('fonts/Inter.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'Inter'; src: url('fonts/Inter-symbols.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+2190-2193, U+2713; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/SpaceGrotesk.woff2') format('woff2'); font-weight: 300 700; }
+:root { --ink: #0b0d10; --brand: #2f62db; --brand-2: #7393e6; --crit: #e11d48; --good: #16a34a; }
+html, body { margin: 0; background: #000; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); color: #fff;
+  font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; }
+.fill { position: absolute; inset: 0; }
+
+/* background */
+#glowA, #glowB { position: absolute; width: 1400px; height: 1400px; border-radius: 50%; filter: blur(40px); }
+#glowA { background: radial-gradient(circle, rgba(47, 98, 219, .55), rgba(47, 98, 219, 0) 62%); }
+#glowB { background: radial-gradient(circle, rgba(22, 44, 99, .9), rgba(22, 44, 99, 0) 65%); }
+#dots { background-image: radial-gradient(rgba(255, 255, 255, .085) 1.2px, transparent 1.4px); background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, #000 20%, transparent 78%); }
+#vignette { background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55)); }
+
+/* data rain (scene 2) */
+#rain { display: flex; gap: 46px; justify-content: center; font: 500 17px/31px ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #8fadef; -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent); }
+#rain .col { white-space: pre; }
+
+/* kinetic type */
+.kin { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Space Grotesk'; font-weight: 600;
+  letter-spacing: -.04em; line-height: 1.02; }
+.w { display: inline-block; white-space: pre; }
+.grad { background: linear-gradient(100deg, #9fb7f2, #2f62db 70%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-right: .04em; }
+
+/* product window */
+#rise { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; perspective: 2200px; }
+#win { position: absolute; left: 0; top: 0; width: 1440px; height: 936px; transform-origin: 0 0; border-radius: 18px; overflow: hidden;
+  background: #f6f7f8; box-shadow: 0 0 0 1px rgba(255, 255, 255, .09), 0 40px 120px rgba(0, 0, 0, .65), 0 0 160px rgba(47, 98, 219, .18); }
+#bar { height: 36px; background: #15181d; display: flex; align-items: center; padding: 0 16px; gap: 8px; }
+#bar i { width: 12px; height: 12px; border-radius: 50%; background: #3a3f47; }
+#bar b { margin: 0 auto; font: 600 13px Inter; color: #8a919b; letter-spacing: .01em; transform: translateX(-30px); }
+#content { position: relative; width: 1440px; height: 900px; }
+#content img.shot { position: absolute; inset: 0; width: 1440px; height: 900px; }
+#spot { position: absolute; border-radius: 14px; box-shadow: 0 0 0 4000px rgba(11, 13, 16, .52); border: 2.5px solid #2f62db; }
+#cursor { position: absolute; width: 30px; height: 30px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)); }
+#ripple { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 3px solid #2f62db; }
+#acked { position: absolute; left: 1248px; top: 276px; width: 144px; height: 38px; border-radius: 9px; background: #16a34a; color: #fff;
+  font: 600 16px Inter; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* toast */
+#toast { position: absolute; right: 70px; top: 96px; width: 560px; border-radius: 16px; background: #fff; color: #111418;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .45); display: flex; gap: 18px; padding: 22px 26px 22px 22px; overflow: hidden; }
+#toast::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--crit); }
+#toast .ic { flex: none; width: 46px; height: 46px; border-radius: 12px; background: #fff1f3; color: var(--crit);
+  display: grid; place-items: center; font-size: 24px; margin-left: 6px; }
+#toast .k { font: 700 13px Inter; letter-spacing: .12em; text-transform: uppercase; color: var(--crit); }
+#toast .t { font: 600 24px 'Space Grotesk'; letter-spacing: -.02em; margin-top: 3px; }
+#toast .d { font: 500 17px Inter; color: #4f565f; margin-top: 4px; }
+#toast .d b { color: var(--crit); font-weight: 700; }
+
+/* chapter chip */
+#chip { position: absolute; left: 64px; top: 58px; display: flex; align-items: center; gap: 14px; padding: 13px 22px 13px 16px;
+  border-radius: 999px; background: rgba(11, 13, 16, .82); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(14px);
+  font: 700 17px Inter; letter-spacing: .16em; text-transform: uppercase; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+#chip .n { font: 600 15px 'Space Grotesk'; letter-spacing: .02em; color: #0b0d10; background: #fff; border-radius: 999px; padding: 3px 10px; }
+#chip .dot { width: 9px; height: 9px; border-radius: 50%; background: #7393e6; box-shadow: 0 0 0 5px rgba(115, 147, 230, .25); }
+
+/* captions */
+#cap { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); max-width: 1500px; padding: 16px 30px;
+  border-radius: 16px; background: rgba(11, 13, 16, .80); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, .10);
+  font: 500 38px/1.25 Inter; letter-spacing: -.012em; text-align: center; white-space: nowrap; box-shadow: 0 16px 50px rgba(0, 0, 0, .35); }
+#cap span { transition: none; }
+
+/* logo + end card */
+#logo { position: absolute; left: 50%; top: 50%; width: 560px; margin-left: -280px; margin-top: -76px; }
+#endTag { top: 600px; font-size: 64px; }
+#powered { position: absolute; left: 0; right: 0; top: 760px; display: flex; justify-content: center; align-items: center; gap: 14px;
+  font: 500 19px Inter; color: #959ca6; letter-spacing: .02em; }
+#powered img { height: 26px; }
+#black { background: #000; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="fill" id="bg">
+    <div id="glowB"></div><div id="glowA"></div>
+    <div class="fill" id="dots"></div>
+  </div>
+  <div class="fill" id="rain"></div>
+
+  <div class="kin" id="hook1" style="top:404px;font-size:112px"></div>
+  <div class="kin" id="hook2" style="top:470px;font-size:112px"></div>
+  <div class="kin" id="meet" style="top:372px;font-size:44px;font-weight:500;letter-spacing:.02em;color:#aab3c0"></div>
+
+  <div id="rise"><div id="win">
+    <div id="bar"><i></i><i></i><i></i><b>Rinsewise · Northfield Dairy</b></div>
+    <div id="content">
+      <img class="shot" data-k="overview" src="../build/shots/overview.png" alt="">
+      <img class="shot" data-k="floor" src="../build/shots/floor.png" alt="">
+      <img class="shot" data-k="alert" src="../build/shots/alert.png" alt="">
+      <img class="shot" data-k="audit" src="../build/shots/audit.png" alt="">
+      <img class="shot" data-k="water" src="../build/shots/water.png" alt="">
+      <div id="acked">✓ Acknowledged</div>
+      <div id="spot"></div>
+      <div id="ripple"></div>
+      <svg id="cursor" viewBox="0 0 24 24"><path d="M4 2.5l15 9.2-6.6 1.5 3.9 7.3-3 1.5-3.9-7.3L4.6 19z" fill="#111418" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+  </div></div>
+
+  <img id="logo" src="assets/logo-dark.svg" alt="">
+  <div class="kin" id="endTag"></div>
+  <div id="powered">Powered by <img src="assets/encytics-logo-white.png" alt=""></div>
+
+  <div id="toast"><div class="ic">⚠</div><div>
+    <div class="k">Over limit · just now</div>
+    <div class="t">Caustic wash ran long</div>
+    <div class="d">Milk Intake Line · <b>19.0 min</b> against an 8.1 min limit</div>
+  </div></div>
+
+  <div id="chip"><span class="n">01</span><span class="dot"></span><span class="lbl">Live monitoring</span></div>
+  <div class="fill" id="vignette"></div>
+  <div id="cap"></div>
+  <div class="fill" id="black"></div>
+</div>
+
+<script src="timings.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const W = window.WORDS;
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const L = (a, b, p) => a + (b - a) * p;
+const E = {
+  io: (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  out: (x) => 1 - Math.pow(1 - x, 3),
+  outQ: (x) => 1 - Math.pow(1 - x, 5),
+  inn: (x) => x * x * x,
+  back: (x) => { const c1 = 1.45, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+};
+const set = (el, o) => { for (const k in o) el.style[k] = o[k]; };
+function keyframes(keys, t) {
+  if (t <= keys[0].t) return keys[0];
+  const last = keys[keys.length - 1];
+  if (t >= last.t) return last;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (t <= b.t) { const p = (b.ease || E.io)((t - a.t) / (b.t - a.t)); const o = {}; for (const k in a) if (k !== 't' && k !== 'ease') o[k] = L(a[k], b[k], p); return o; }
+  }
+}
+
+/* ---------- build kinetic text ---------- */
+function words(el, list) {   // list of [text, word index, extra class]; '<br>' breaks the line
+  el.innerHTML = list.map(([txt, , cls]) => (txt === '<br>' ? '<br>' : `<span class="w ${cls || ''}">${txt}</span>`)).join('');
+  const spans = [...el.querySelectorAll('.w')];
+  return list.filter(([txt]) => txt !== '<br>').map(([, idx], i) => ({node: spans[i], at: W[idx].s}));
+}
+const hook1 = words($('hook1'), [['Every ', 0], ['clean ', 1], ['in ', 2], ['your ', 3], ['plant', 4], ['<br>', 5], ['tells ', 5], ['a ', 6], ['story.', 7, 'grad']]);
+const hook2 = words($('hook2'), [['Most ', 8], ['of ', 9], ['it ', 10], ['goes ', 11], ['unread.', 12]]);
+const meet = words($('meet'), [['Meet', 13]]);
+const endTag = words($('endTag'), [['Every ', 64], ['clean, ', 65], ['checked ', 66], ['as ', 67], ['it ', 68], ['happens.', 69, 'grad']]);
+
+function wordIn(w, t, dur = .55, rise = 40) {
+  const p = E.outQ(P(t, w.at - .06, w.at - .06 + dur));
+  set(w.node, {opacity: p, transform: `translateY(${(1 - p) * rise}px)`, filter: `blur(${(1 - p) * 12}px)`});
+}
+function groupOut(el, t, a, b) {   // whole line leaves: lift, blur, fade
+  const p = E.inn(P(t, a, b));
+  set(el, {opacity: 1 - p, transform: `translateY(${-p * 40}px) scale(${1 - p * .03})`, filter: `blur(${p * 14}px)`});
+}
+
+/* ---------- data rain ---------- */
+(function buildRain() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const tags = ['C11T03', 'C11R02', 'C21T01', 'C21P01', 'C31R01', 'C31T04', 'C11T01', 'C21R05'];
+  const cols = [];
+  for (let c = 0; c < 9; c++) {
+    const lines = [];
+    for (let r = 0; r < 70; r++) {
+      lines.push(`${tags[(c + r) % tags.length]}  ${(55 + rnd() * 30).toFixed(1)}°C  ${(8 + rnd() * 20).toFixed(1)}k L/h  ${(20 + rnd() * 70).toFixed(1)} mS`);
+    }
+    cols.push(`<div class="col">${lines.join('\n')}</div>`);
+  }
+  $('rain').innerHTML = cols.join('');
+})();
+const rainCols = [...document.querySelectorAll('#rain .col')];
+
+/* ---------- product window ---------- */
+const shots = Object.fromEntries([...document.querySelectorAll('img.shot')].map((i) => [i.dataset.k, i]));
+// [time the shot starts dissolving in, key]; each dissolve takes 0.45 s
+const SHOTS = [[0, 'overview'], [9.05, 'floor'], [16.85, 'alert'], [20.95, 'audit'], [23.5, 'water']];
+const BAR = 36;
+// camera: point (fx, fy) of the window (content coords, bar excluded) is placed at the stage centre, scaled by s
+const CAM = [
+  {t: 0, fx: 720, fy: 450, s: 1.04},
+  {t: 9.0, fx: 720, fy: 450, s: 1.04},
+  {t: 11.9, fx: 820, fy: 300, s: 1.5},
+  {t: 12.25, fx: 820, fy: 300, s: 1.5},
+  {t: 14.1, fx: 880, fy: 600, s: 1.5},
+  {t: 16.6, fx: 860, fy: 460, s: 1.12},
+  {t: 17.05, fx: 980, fy: 330, s: 1.2},
+  {t: 17.9, fx: 1062, fy: 330, s: 1.62},
+  {t: 18.9, fx: 1062, fy: 330, s: 1.62},
+  {t: 19.55, fx: 1090, fy: 300, s: 1.95},
+  {t: 20.75, fx: 1090, fy: 300, s: 1.95},
+  {t: 21.15, fx: 900, fy: 380, s: 1.3},
+  {t: 23.4, fx: 960, fy: 470, s: 1.36},
+  {t: 23.55, fx: 860, fy: 200, s: 1.55},
+  {t: 25.0, fx: 860, fy: 215, s: 1.55},
+  {t: 26.6, fx: 820, fy: 420, s: 1.12},
+  {t: 34.5, fx: 820, fy: 420, s: 1.12},
+];
+// spotlight rectangles (content coords)
+const SPOTS = [
+  {a: 17.85, b: 19.0, x: 706, y: 434, w: 700, h: 40},      // caustic wash row, step by step
+  {a: 24.0, b: 25.5, x: 272, y: 98, w: 1144, h: 164},      // water KPI tiles
+];
+
+/* ---------- chapters ---------- */
+const CHAPTERS = [
+  {a: 9.1, b: 14.15, n: '01', label: 'Live monitoring', color: '#7393e6'},
+  {a: 14.45, b: 18.85, n: '02', label: 'Instant alerts', color: '#e11d48'},
+  {a: 19.05, b: 23.45, n: '03', label: 'Audit-ready', color: '#16a34a'},
+  {a: 23.65, b: 27.2, n: '04', label: 'Water insight', color: '#2f62db'},
+];
+
+/* ---------- captions ---------- */
+function renderCaption(t) {
+  const c = window.CAPTIONS.find((x) => t >= x.start && t <= x.end);
+  const el = $('cap');
+  if (!c) { el.style.opacity = 0; return; }
+  const toks = c.text.split(' ');
+  el.innerHTML = toks.map((tok, i) => {
+    const w = W[c.from + i];
+    const on = t >= w.s - .03;
+    return `<span style="color:${on ? '#fff' : 'rgba(255,255,255,.42)'}">${tok}</span>`;
+  }).join(' ');
+  const p = Math.min(P(t, c.start, c.start + .18), 1 - P(t, c.end - .15, c.end));
+  set(el, {opacity: p, transform: `translateX(-50%) translateY(${(1 - E.out(P(t, c.start, c.start + .25))) * 14}px)`});
+}
+
+/* ---------- frame ---------- */
+window.render = function render(t) {
+  // background drift
+  set($('glowA'), {left: `${L(-80, 520, (Math.sin(t * .16) + 1) / 2)}px`, top: `${L(-760, -480, (Math.cos(t * .13) + 1) / 2)}px`});
+  set($('glowB'), {left: `${L(700, 1100, (Math.cos(t * .11) + 1) / 2)}px`, top: `${L(80, 260, (Math.sin(t * .09) + 1) / 2)}px`});
+  $('dots').style.transform = `translateY(${-t * 6}px)`;
+  $('dots').style.opacity = 1 - .55 * P(t, 7.6, 8.8) + .55 * P(t, 27.2, 28.2);
+
+  // scene 1: hook
+  hook1.forEach((w) => wordIn(w, t));
+  groupOut($('hook1'), t, 3.55, 3.95);
+  if (t >= 3.95) $('hook1').style.opacity = 0;
+  // scene 2: data rain + "most of it goes unread"
+  const rainOn = Math.min(P(t, 3.5, 4.2), 1 - P(t, 5.9, 6.4));
+  $('rain').style.opacity = rainOn * .2;
+  rainCols.forEach((c, i) => { c.style.transform = `translateY(${-((t * (38 + (i % 3) * 14)) % 900) - 120 - i * 37}px)`; });
+  hook2.forEach((w) => wordIn(w, t));
+  const unread = hook2[4].node;   // "unread." fades to grey once said
+  const g = P(t, W[12].e + .05, W[12].e + .7);
+  unread.style.color = `rgb(${L(255, 95, g)}, ${L(255, 102, g)}, ${L(255, 112, g)})`;
+  groupOut($('hook2'), t, 5.85, 6.25);
+  if (t < 3.9) $('hook2').style.opacity = 0; else if (t < 5.85) set($('hook2'), {opacity: 1, transform: 'none', filter: 'none'});
+  // scene 3: meet + logo
+  meet.forEach((w) => wordIn(w, t, .6, 24));
+  groupOut($('meet'), t, 7.55, 7.95);
+  if (t < 6.0) $('meet').style.opacity = 0; else if (t < 7.55) set($('meet'), {opacity: 1, transform: 'none', filter: 'none'});
+  const logo = $('logo');
+  const lin = E.back(P(t, W[14].s - .15, W[14].s + .6));
+  const lout = E.inn(P(t, 7.75, 8.35));
+  const lend = E.outQ(P(t, W[63].s - .25, W[63].s + .55));
+  let lo = 0, ls = 1, ly = 0, lb = 0;
+  if (t < 27) { lo = clamp(P(t, W[14].s - .15, W[14].s + .25)) * (1 - lout); ls = L(.82, 1, lin) * L(1, .9, lout); ly = -lout * 60; lb = lout * 10 + (1 - P(t, W[14].s - .15, W[14].s + .35)) * 14; }
+  else { lo = lend; ls = L(.86, 1, lend) - .015 * P(t, 29.5, 34); ly = L(30, -60, E.io(P(t, 29.1, 29.9))); lb = (1 - lend) * 14; }
+  set(logo, {opacity: lo, transform: `translateY(${ly}px) scale(${ls})`, filter: `blur(${lb}px)`});
+  endTag.forEach((w) => wordIn(w, t, .55, 30));
+  if (t < 28) $('endTag').style.opacity = 0; else $('endTag').style.opacity = 1;
+  const pw = E.out(P(t, 31.25, 31.9));
+  set($('powered'), {opacity: pw * .95, transform: `translateY(${(1 - pw) * 12}px)`});
+
+  // product window: rise in, then camera, then exit
+  const rp = E.outQ(P(t, 7.9, 9.0));
+  const ex = E.inn(P(t, 27.0, 27.65));
+  set($('rise'), {opacity: Math.min(P(t, 7.9, 8.25), 1 - ex), filter: ex ? `blur(${ex * 16}px)` : 'none',
+    transform: `translateY(${(1 - rp) * 520 + ex * 90}px) rotateX(${(1 - rp) * 26}deg) scale(${L(.9, 1, rp) - ex * .06})`});
+  const cam = keyframes(CAM, t);
+  const s = cam.s;
+  $('win').style.transform = `translate(${960 - cam.fx * s}px, ${540 - (cam.fy + BAR) * s}px) scale(${s})`;
+  // shot dissolves
+  let current = SHOTS[0][1];
+  SHOTS.forEach(([at, k], i) => { shots[k].style.opacity = i === 0 ? 1 : E.io(P(t, at, at + .45)); if (t >= at) current = k; });
+  // keep only the two topmost relevant layers visible (cheaper frames)
+  SHOTS.forEach(([at, k], i) => { const next = SHOTS[i + 1]; if (next && t > next[0] + .5) shots[k].style.visibility = 'hidden'; else shots[k].style.visibility = 'visible'; });
+
+  // spotlight
+  const sp = SPOTS.find((x) => t >= x.a - .1 && t <= x.b + .3);
+  if (sp) {
+    const o = Math.min(E.out(P(t, sp.a - .1, sp.a + .3)), 1 - P(t, sp.b, sp.b + .3));
+    set($('spot'), {display: 'block', opacity: o, left: sp.x + 'px', top: sp.y + 'px', width: sp.w + 'px', height: sp.h + 'px'});
+  } else $('spot').style.display = 'none';
+
+  // cursor + click + acknowledged
+  const click = W[43].s + .02;
+  const cv = t > 18.95 && t < 20.95;
+  const cp = E.io(P(t, 19.1, click - .08));
+  const cx = L(1010, 1318, cp), cy = L(430, 300, cp);
+  const press = t > click - .06 && t < click + .1 ? .86 : 1;
+  set($('cursor'), {display: cv ? 'block' : 'none', left: cx + 'px', top: cy + 'px', opacity: Math.min(P(t, 18.95, 19.2), 1 - P(t, 20.6, 20.95)), transform: `scale(${press})`});
+  const rpp = P(t, click, click + .55);
+  set($('ripple'), {display: rpp > 0 && rpp < 1 ? 'block' : 'none', left: (1318 + 4) + 'px', top: (300 + 4) + 'px', opacity: 1 - rpp, transform: `scale(${L(.3, 1.8, E.out(rpp))})`});
+  const ak = E.back(P(t, click + .05, click + .4));
+  set($('acked'), {display: t > click + .05 && current === 'alert' ? 'flex' : 'none', opacity: clamp(ak), transform: `scale(${L(.85, 1, ak)})`});
+
+  // toast
+  const ta = W[31].s - .1, tz = 16.95;
+  const tin = E.back(P(t, ta, ta + .55));
+  const tout = E.inn(P(t, tz - .35, tz));
+  set($('toast'), {display: t > ta && t < tz ? 'flex' : 'none', opacity: Math.min(clamp(P(t, ta, ta + .25)), 1 - tout),
+    transform: `translateX(${(1 - tin) * 620 + tout * 40}px)`});
+
+  // chapter chip
+  const ch = CHAPTERS.find((c) => t >= c.a && t <= c.b);
+  const chip = $('chip');
+  if (ch) {
+    const o = Math.min(E.out(P(t, ch.a, ch.a + .4)), 1 - P(t, ch.b - .25, ch.b));
+    chip.querySelector('.n').textContent = ch.n;
+    chip.querySelector('.lbl').textContent = ch.label;
+    const dot = chip.querySelector('.dot');
+    dot.style.background = ch.color;
+    dot.style.boxShadow = `0 0 0 ${4 + 3 * (Math.sin(t * 6) + 1) / 2}px ${ch.color}40`;
+    set(chip, {display: 'flex', opacity: o, transform: `translateX(${(1 - E.out(P(t, ch.a, ch.a + .45))) * -26}px)`});
+  } else chip.style.display = 'none';
+
+  renderCaption(t);
+  $('vignette').style.opacity = 1;
+  $('black').style.opacity = Math.max(1 - P(t, 0, .7), P(t, 33.7, 34.5));
+};
+
+window.ready = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; }))).concat([...document.images].map((i) => i.decode().catch(() => {}))));
+  render(0);
+  return true;
+})();
+</script>
+</body>
+</html>

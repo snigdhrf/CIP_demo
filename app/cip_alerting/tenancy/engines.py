@@ -75,6 +75,8 @@ class Engines:
         service.site = {**service.site, 'product': tenant.name}
         if mode == 'replay':
             service.start_at = pd.Timestamp(self.start) if self.start else service.data_end - pd.Timedelta(days=2)
+        if mode == 'replay' and tenant.seeded:   # the demo opens with most of its backlog already reviewed
+            service.backlog_reviewed = float(_env('DEMO_BACKLOG_REVIEWED', '0.7') or 0)
         service.tenant_id = tenant.id
         return service.start()
 

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Platform console · Encytics</title>
 <link rel="icon" href="/static/brand/encytics-icon.png">
+<link rel="preload" href="/static/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <script src="/static/theme.js"></script>
 <style>
@@ -18,7 +20,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { font: 14px/1.45 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+body { font: 14px/1.45 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 button, input, select { font: inherit; color: inherit; }
 h1, h2, h3 { font-family: var(--display); letter-spacing: -.02em; margin: 0; font-weight: 600; }
 .muted { color: var(--ink-2); } .faint { color: var(--ink-3); }

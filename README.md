@@ -34,6 +34,12 @@ users and uploads.
 The replay starts two plant days before the end of the data. It plays at 60× speed (one plant day takes
 24 minutes) and loops. The data is shifted so it always ends today, so the demo never looks stale.
 
+The demo opens with most of its history already reviewed. Every alert older than a week is acknowledged,
+along with the oldest 70% of the last week, so Alerts shows only the newest 30% plus whatever the replay
+raises live. These reviews are signed by "QA team", "Shift supervisor" or "Hygiene lead" and marked
+`demoBacklog` in the audit trail. Change the share with `DEMO_BACKLOG_REVIEWED` in `.env` (0 leaves every
+alert open).
+
 ## Tenants and roles
 
 Each tenant (customer company) has its own PostgreSQL schema `t_<code>`, holding its alerts, audit trail,

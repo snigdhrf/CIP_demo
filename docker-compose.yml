@@ -47,6 +47,7 @@ services:
       DEMO_TENANT_ID: "${DEMO_TENANT_ID:-s0qo2jrloryv}"   # stable demo link: /s0qo2jrloryv/login
       DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-demo123}"
       DEMO_DATA_DIR: /seed-data
+      DEMO_BACKLOG_REVIEWED: "${DEMO_BACKLOG_REVIEWED:-0.7}"   # share of past demo alerts shown as already reviewed
       CIP_SPEED: "${CIP_SPEED:-60}"                  # x real time; 60 = a plant day in 24 minutes
       CIP_START: "${CIP_START:-}"                    # empty = start 2 days before the end of the data
       CIP_ALIGN_TO_TODAY: "${CIP_ALIGN_TO_TODAY:-1}" # 1 = shift replayed data so it always ends today

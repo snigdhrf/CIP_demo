@@ -50,6 +50,7 @@ import logging
 import re
 import socket
 import threading
+import zlib
 import time
 import uuid
 from collections import Counter
@@ -155,6 +156,17 @@ class ModeError(RuntimeError):
     """The request needs the other mode (e.g. POST /api/readings while replaying)."""
 
 
+# Demo backlog reviews: who signed off and why (shown in the alert list and the audit trail).
+BACKLOG_REVIEWS = (
+    ('QA team', 'Heavy soil after a long production run. Verification swab passed.'),
+    ('Shift supervisor', 'Hold extended while the return temperature recovered. No product impact.'),
+    ('Hygiene lead', 'Slow return flow; pump strainer cleaned. Final rinse within limits.'),
+    ('QA team', 'Timer overlapped with the tank changeover. Clean confirmed; logged for the weekly review.'),
+    ('Shift supervisor', 'Flow dipped mid-step. Maintenance ticket raised for the supply valve.'),
+    ('Hygiene lead', 'Reviewed with the operator. Recipe step time to be checked against validation.'),
+)
+
+
 class ReplayService:
     """Feeds a LiveMonitor and answers the API.
 
@@ -207,6 +219,9 @@ class ReplayService:
         self.max_wait_seconds = max_wait_seconds
         self.loop = loop            # start the replay again when the logs run out (for always-on demos)
         self.replay_count = 0
+        # Demo only: share of the warm-up backlog marked as already reviewed when the replay goes live (0 = none),
+        # so the alert list opens with the recent open alerts instead of every alert in the logs.
+        self.backlog_reviewed = 0.0
         self.ingest_token = ingest_token or None
         self.stale_after_seconds = stale_after_seconds
         self.tick_seconds = tick_seconds
@@ -314,7 +329,7 @@ class ReplayService:
 
     def _replay_once(self) -> None:
         interval = self.settings.sample_interval_seconds
-        previous = None
+        previous, was_warming = None, False
         try:
             for slot, batch in pings(self.readings, interval):
                 if self._stop.is_set():
@@ -330,10 +345,12 @@ class ReplayService:
                         events += self.monitor.ingest(reading)
                     events += self.monitor.close_idle(slot + pd.Timedelta(seconds=interval))
                     self._record(events, notify=not warming)
+                    if not warming and was_warming:
+                        self._review_backlog()
                     if not warming:
                         self.store.flush()   # warm-up rows are written in large batches
                     self.state = 'warming_up' if warming else 'live'
-                previous = slot
+                previous, was_warming = slot, warming
             with self.lock:
                 self.store.flush()
             if not self._stop.is_set():
@@ -341,6 +358,34 @@ class ReplayService:
         except Exception:  # keep the API up and report the failure
             logger.exception('Replay stopped')
             self.state = 'error'
+
+    def _review_backlog(self, window_days: int = 7) -> None:
+        """Mark most of the warm-up backlog as reviewed (demo tenants only; see ``backlog_reviewed``).
+
+        Alerts older than ``window_days`` before the clock are all reviewed. Of the recent ones, the oldest
+        ``backlog_reviewed`` share is reviewed and the newest stay open. Acknowledgements are keyed by alert id
+        and raised_at, so a looped replay finds them again. Call under self.lock."""
+        share = min(max(float(self.backlog_reviewed or 0), 0.0), 1.0)
+        clock = self.monitor.clock
+        if not share or clock is None:
+            return
+        alerts = sorted(self.monitor.alerts.values(), key=lambda a: a.raised_at)
+        cutoff = clock - pd.Timedelta(days=window_days)
+        recent = [a for a in alerts if a.raised_at >= cutoff]
+        keep_open = {id(a) for a in recent[int(round(len(recent) * share)):]}
+        done = 0
+        for alert in alerts:
+            if alert.acknowledged_at is not None or id(alert) in keep_open:
+                continue
+            pick = zlib.crc32(f'{alert.id}|{alert.raised_at}'.encode())
+            by, note = BACKLOG_REVIEWS[pick % len(BACKLOG_REVIEWS)]
+            at = min(alert.raised_at + pd.Timedelta(minutes=20 + pick % 160), clock)
+            ack, _ = self.store.acknowledge(alert, by, note, plant_time=at,
+                                            details={'instance': self.instance, 'mode': self.mode, 'demoBacklog': True})
+            self._apply_ack(alert, ack)
+            done += 1
+        if done:
+            logger.info('Demo: marked %d of %d backlog alerts as reviewed', done, len(alerts))
 
     # ------------------------------------------------------------ live mode
     def ingest(self, readings: list[Reading]) -> dict:

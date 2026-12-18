@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rinsewise</title>
 <link rel="icon" id="favicon" href="/static/brand/encytics-icon.png">
+<link rel="preload" href="/static/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <script>window.__TENANT__ = /*__TENANT__*/null;</script>
 <script src="/static/theme.js"></script>
@@ -28,7 +30,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { font: 14px/1.45 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+body { font: 14px/1.45 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-feature-settings: 'calt'; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--brand-ink); text-decoration: none; }
 .num { font-variant-numeric: tabular-nums; }
@@ -138,13 +140,14 @@ a { color: var(--brand-ink); text-decoration: none; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 800px) { .kpis { grid-template-columns: 1fr 1fr; } }
-.kpi { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; position: relative; }
-.kpi .label { color: var(--ink-2); font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
-.kpi .value { font-family: var(--display); font-size: 30px; font-weight: 650; letter-spacing: -.03em; line-height: 1.1; }
-.kpi .value small { font-size: 15px; font-weight: 500; color: var(--ink-2); margin-left: 3px; letter-spacing: 0; }
-.kpi .foot { font-size: 12.5px; color: var(--ink-2); }
-.kpi .ring { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
-.kpi.has-ring .label, .kpi.has-ring .foot, .kpi.has-ring .value { padding-right: 60px; }
+.kpi { padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 2px; position: relative; overflow: hidden; }
+.kpi::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--accent, var(--brand)); }
+.kpi .label { font-family: var(--display); color: var(--ink); font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 7px; }
+.kpi .value { font-family: var(--display); font-size: 46px; font-weight: 700; letter-spacing: -.045em; line-height: 1; margin: 10px 0 8px; white-space: nowrap; }
+.kpi .value small { font-size: 19px; font-weight: 600; color: var(--ink-3); margin-left: 4px; letter-spacing: -.01em; }
+.kpi .foot { font-size: 13px; color: var(--ink-2); }
+.kpi .ring { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); }
+.kpi.has-ring .label, .kpi.has-ring .foot, .kpi.has-ring .value { padding-right: 66px; }
 .kpi.click { cursor: pointer; transition: transform .12s, box-shadow .12s; }
 .kpi.click:hover { transform: translateY(-2px); box-shadow: 0 6px 22px rgba(15, 27, 45, .09); }
 
@@ -641,13 +644,14 @@ async function pageOverview(token) {
   const within = sum('withinLimits'), over = sum('overLimit'), overrun = sum('overrunMinutes');
   const warm = S.status?.state === 'warming_up';
   const unack = p.unacknowledgedAlerts;
+  const compColor = comp == null ? 'var(--ink-3)' : comp >= 80 ? 'var(--good)' : comp >= 60 ? 'var(--warn)' : 'var(--crit)';
   const html = `
   ${warm ? '<div class="banner">Loading plant history… figures fill in over a few seconds.</div>' : ''}
   <div class="kpis">
-    <div class="card kpi click has-ring" data-go="runs"><div class="label">Right-first-time cleans</div><div class="value num">${comp ?? '–'}<small>%</small></div><div class="foot">${fmtN(p.withinLimits)} of ${fmtN(p.monitoredRuns)} cleans</div><div class="ring">${ring(comp, 50, comp >= 80 ? 'var(--good)' : comp >= 60 ? 'var(--warn)' : 'var(--crit)')}</div></div>
-    <div class="card kpi click" data-go="runs"><div class="label">Time beyond limits</div><div class="value num" style="color:${p.overrunMinutes ? 'var(--crit-ink)' : 'inherit'}">${hours(p.overrunMinutes).replace(/ (h|min)$/, '<small>$1</small>')}</div><div class="foot">${fmtN(p.overLimit)} cleans over limit</div></div>
-    <div class="card kpi click" data-go="alerts"><div class="label">Alerts to review</div><div class="value num">${fmtN(unack)}</div><div class="foot">of ${fmtN(p.alerts)} raised</div></div>
-    <div class="card kpi click" data-go="water"><div class="label">Water drained by CIP</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${p.consumption?.available && p.consumption.averagePerDay != null ? `Plant uses ${litres(toL(p.consumption.averagePerDay, p.consumption.unit))}/day` : '&nbsp;'}</div></div>
+    <div class="card kpi click has-ring" data-go="runs" style="--accent:${compColor}"><div class="label">Right first time</div><div class="value num">${comp ?? '–'}<small>%</small></div><div class="foot">${fmtN(p.withinLimits)} / ${fmtN(p.monitoredRuns)} cleans</div><div class="ring">${ring(comp, 56, compColor)}</div></div>
+    <div class="card kpi click" data-go="runs" style="--accent:${p.overrunMinutes ? 'var(--crit)' : 'var(--good)'}"><div class="label">Overrun</div><div class="value num" style="color:${p.overrunMinutes ? 'var(--crit-ink)' : 'inherit'}">${hours(p.overrunMinutes).replace(/ (h|min)$/, '<small>$1</small>')}</div><div class="foot">${fmtN(p.overLimit)} cleans over limit</div></div>
+    <div class="card kpi click" data-go="alerts" style="--accent:${unack ? 'var(--warn)' : 'var(--good)'}"><div class="label">Open alerts</div><div class="value num">${fmtN(unack)}</div><div class="foot">${fmtN(p.alerts - unack)} of ${fmtN(p.alerts)} reviewed</div></div>
+    <div class="card kpi click" data-go="water"><div class="label">CIP water</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${p.consumption?.available && p.consumption.averagePerDay != null ? `Plant ${litres(toL(p.consumption.averagePerDay, p.consumption.unit))} / day` : '&nbsp;'}</div></div>
   </div>
   <div class="card">
     <div class="card-head"><div class="grow"><h2>Cleaning now${running.length ? ` · ${running.length}` : ''}</h2></div><a class="link" href="#/floor">Plant floor →</a></div>
@@ -867,9 +871,9 @@ async function pageWater(token) {
   const daysOverD = tgtD ? recent.filter((v) => v > tgtD).length : null;
   $('content').innerHTML = `
   <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-    <div class="card kpi"><div class="label">Drained by CIP</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${esc(PERIOD_TEXT[S.period].replace(/^in the /, ''))}</div></div>
-    <div class="card kpi"><div class="label">Drained per day</div><div class="value num">${litres(avgDrain).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${tgtD ? `${daysOverD} of ${recent.length} days over target` : 'average'}</div></div>
-    <div class="card kpi"><div class="label">Plant use per day</div><div class="value num">${cAvg != null ? litres(cAvg).replace(/ L$/, '<small>L</small>') : '–'}</div><div class="foot">${tgtC ? `${daysOverC} days over target` : cons.available ? 'site meter average' : 'No meter data'}</div></div>
+    <div class="card kpi"><div class="label">CIP water</div><div class="value num">${litres(p.drainedLitres).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${esc(PERIOD_TEXT[S.period].replace(/^in the /, ''))}</div></div>
+    <div class="card kpi" style="--accent:${tgtD && daysOverD ? 'var(--warn)' : 'var(--brand)'}"><div class="label">CIP / day</div><div class="value num">${litres(avgDrain).replace(/ L$/, '<small>L</small>')}</div><div class="foot">${tgtD ? `${daysOverD} of ${recent.length} days over target` : 'average'}</div></div>
+    <div class="card kpi" style="--accent:${tgtC && daysOverC ? 'var(--warn)' : 'var(--navy)'}"><div class="label">Plant / day</div><div class="value num">${cAvg != null ? litres(cAvg).replace(/ L$/, '<small>L</small>') : '–'}</div><div class="foot">${tgtC ? `${daysOverC} days over target` : cons.available ? 'site meter average' : 'No meter data'}</div></div>
   </div>
   <div class="card"><div class="card-head"><div class="grow"><h2>Drained per day</h2></div><div class="legend">${byLine.map((s) => `<span><i class="key" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}${tgtD ? '<span><i class="dash"></i>Target</span>' : ''}</div></div><div class="chart" id="chDrain"></div></div>
   <div class="grid g2e">
