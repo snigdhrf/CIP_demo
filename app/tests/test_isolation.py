@@ -1,6 +1,6 @@
 """Tenant isolation and role boundaries.
 
-A token for tenant A must never read or write tenant B's data (database schema) or files, whatever the URL or
+A token for tenant A must never read or write tenant B's data (database schema: CIP tables, imported data, logos), whatever the URL or
 headers say; platform and tenant roles must not cross over.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ import pytest
 
 from cip_alerting.tenancy import auth
 from cip_alerting.tenancy.db import IsolationError, request_tenant
+from cip_alerting.config import Settings
 from cip_alerting.tenancy.pgstore import PgStore
 
 from .conftest import PASSWORD, SECRET
@@ -50,7 +51,7 @@ def test_tenant_transaction_sees_only_its_schema(db, alpha):
         assert 't_alpha' not in conn.execute('SHOW search_path').fetchone()['search_path']
 
 
-def test_request_for_one_tenant_cannot_open_another_schema_or_folder(db, files, alpha, beta):
+def test_request_for_one_tenant_cannot_open_another_schema_or_data(db, data, alpha, beta):
     marker = request_tenant.set('t_beta')
     try:
         with pytest.raises(IsolationError):
@@ -59,19 +60,21 @@ def test_request_for_one_tenant_cannot_open_another_schema_or_folder(db, files, 
         with pytest.raises(IsolationError):
             PgStore(db, 't_alpha').targets()
         with pytest.raises(IsolationError):
-            files.tenant_root('t_alpha')
+            data.list_data('t_alpha')
         with pytest.raises(IsolationError):
-            files.read('t_alpha', 'data/site.json')
-        files.tenant_root('t_beta')   # its own folder is fine
+            data.read_asset('t_alpha', 'branding/main-x.svg')
+        with pytest.raises(IsolationError):
+            data.source('t_alpha', Settings()).site()
+        data.list_data('t_beta')   # its own data is fine
     finally:
         request_tenant.reset(marker)
 
 
 @pytest.mark.parametrize('name', ['../t_beta/data/x', 'data/../../t_beta/data/site.json', 'branding/..',
-                                  '/etc/passwd', 'data/sub/x.json', 'other/x.png'])
-def test_file_names_cannot_escape_the_tenant_prefix(files, alpha, name):
-    with pytest.raises(IsolationError):
-        files.path('t_alpha', name)
+                                  '/etc/passwd', 'branding/sub/x.svg', 'other/x.png'])
+def test_asset_names_are_checked(data, alpha, name):
+    with pytest.raises(ValueError):
+        data.put_asset('t_alpha', name, b'<svg/>')
 
 
 # ------------------------------------------------------------------ data isolation through the API
@@ -138,16 +141,17 @@ def test_user_management_is_scoped_to_the_token_tenant(client, alpha, beta, plat
                                            'password': PASSWORD})[0] == 200
 
 
-def test_files_and_logos_are_per_tenant(client, alpha, beta, platform_token, files):
+def test_files_and_logos_are_per_tenant(client, alpha, beta, platform_token, db):
     status, view = client.post(f'/api/platform/tenants/{alpha["tenant"].id}/logos/main', {'data': SVG_A},
                                platform_token)
     assert status == 200, view
     alpha_logo = client.get(f'/api/public/tenants/{alpha["tenant"].url_id}/logo/main')[1]
     beta_logo = client.get(f'/api/public/tenants/{beta["tenant"].url_id}/logo/main')[1]
     assert b'alpha-only-logo' in alpha_logo and b'alpha-only-logo' not in beta_logo
-    alpha_dir, beta_dir = (files.root / 'tenants' / s / 'branding' for s in ('t_alpha', 't_beta'))
-    assert any(b'alpha-only-logo' in p.read_bytes() for p in alpha_dir.iterdir())
-    assert not beta_dir.exists() or not any(b'alpha-only-logo' in p.read_bytes() for p in beta_dir.iterdir())
+    for schema, expected in (('t_alpha', True), ('t_beta', False)):
+        with db.tenant_tx(schema) as conn:
+            stored = [bytes(r['data']) for r in conn.execute('SELECT data FROM branding_assets')]
+        assert any(b'alpha-only-logo' in d for d in stored) is expected
     # data files: an upload for alpha is not visible to beta
     status, _ = client.post(f'/api/platform/tenants/{alpha["tenant"].id}/files',
                             {'name': 'site.json', 'data': base64.b64encode(b'{"plant": "Alpha plant"}').decode()},
@@ -155,6 +159,10 @@ def test_files_and_logos_are_per_tenant(client, alpha, beta, platform_token, fil
     assert status == 200
     beta_files = client.get(f'/api/platform/tenants/{beta["tenant"].id}/files', platform_token)[1]['files']
     assert 'site.json' not in [f['name'] for f in beta_files]
+    with db.tenant_tx('t_alpha') as conn:
+        assert conn.execute("SELECT value FROM site_settings WHERE key = 'plant'").fetchone()['value'] == 'Alpha plant'
+    with db.tenant_tx('t_beta') as conn:
+        assert conn.execute('SELECT count(*) AS n FROM site_settings').fetchone()['n'] == 0
 
 
 def test_svg_with_script_is_refused(client, alpha, platform_token):

@@ -25,18 +25,22 @@ logger = logging.getLogger(__name__)
 LINE_PATTERN = re.compile(r'Line\s*:\s*([^ ]+)', flags=re.I)
 
 
-def read_log(path: Path) -> tuple[pd.DataFrame, dict]:
-    """Read one log workbook. Returns the records and load statistics for the checks."""
-    path = Path(path)
+def read_log(path, name: str | None = None) -> tuple[pd.DataFrame, dict]:
+    """Read one log workbook. Returns the records and load statistics for the checks.
+
+    ``path`` is a file path or a binary file object (an upload); ``name`` is then the workbook's file name."""
+    if name is None:
+        path = Path(path)
+        name = path.name
     raw = pd.read_excel(path, sheet_name=0, header=None)
     header_text = ' '.join(raw.head(HEADER_ROW).astype(str).stack())
     line_match = LINE_PATTERN.search(header_text)
-    line = line_match.group(1) if line_match else path.stem
+    line = line_match.group(1) if line_match else Path(name).stem
 
     df = raw.iloc[HEADER_ROW + 1:].set_axis(raw.iloc[HEADER_ROW], axis=1)
     missing = [col for col in REQUIRED_COLUMNS if col not in df.columns]
     if missing:
-        raise ValueError(f'{path.name}: header row {HEADER_ROW + 1} is missing columns {missing}')
+        raise ValueError(f'{name}: header row {HEADER_ROW + 1} is missing columns {missing}')
     df = df[REQUIRED_COLUMNS].copy()
     rows_read = len(df)
 
@@ -49,9 +53,9 @@ def read_log(path: Path) -> tuple[pd.DataFrame, dict]:
         values_lost += int((had_value & df[col].isna()).sum())
 
     df['Line'] = line
-    df['Source File'] = path.name
+    df['Source File'] = name
     df['Excel Row'] = df.index + 1  # row in the source workbook, for tracing values back
-    stats = {'Source File': path.name, 'Line': line, 'Line From Header': bool(line_match),
+    stats = {'Source File': name, 'Line': line, 'Line From Header': bool(line_match),
              'Rows Read': rows_read, 'Rows Without Timestamp': rows_read - len(df),
              'Values Lost In Numeric Conversion': values_lost}
     return df, stats
@@ -81,6 +85,10 @@ def load_logs(paths: Iterable[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
     if not frames:
         raise ValueError('None of the CIP log files could be read: '
                          + '; '.join(f"{s['Source File']} ({s['Read Error']})" for s in stats))
+    return combine_logs(frames), pd.DataFrame(stats)
+
+
+def combine_logs(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """One frame of every log record, ordered by line, object and time."""
     logs = pd.concat(frames, ignore_index=True)
-    logs = logs.sort_values(['Line', 'Object', 'Date Time']).reset_index(drop=True)
-    return logs, pd.DataFrame(stats)
+    return logs.sort_values(['Line', 'Object', 'Date Time']).reset_index(drop=True)

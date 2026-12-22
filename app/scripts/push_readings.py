@@ -4,11 +4,11 @@ This is the real IoT path end to end: a gateway sends each object's 60-second re
 ``POST /api/readings``; the server raises alerts the minute a limit is crossed.
 
     # terminal 1: a server that takes readings instead of replaying the logs
-    CIP_MODE=live CIP_INGEST_TOKEN=secret python scripts/serve.py --port 8080
+    CIP_MODE=live CIP_INGEST_TOKEN=secret python scripts/serve.py --port 7080
     # terminal 2: push the logs at 600x real time (10 simulated minutes per second)
-    CIP_INGEST_TOKEN=secret python scripts/push_readings.py --url http://127.0.0.1:8080 --speed 600
+    CIP_INGEST_TOKEN=secret python scripts/push_readings.py --url http://127.0.0.1:7080 --speed 600
     # everything as fast as possible, 2000 readings per request
-    python scripts/push_readings.py --url http://127.0.0.1:8080 --speed 0 --batch-size 2000
+    python scripts/push_readings.py --url http://127.0.0.1:7080 --speed 0 --batch-size 2000
 
 --speed 0 sends as fast as the server accepts. Otherwise each minute's readings are sent together and
 the script waits (gap / speed) seconds between minutes. The token is read from $CIP_INGEST_TOKEN (or --token).
@@ -80,8 +80,8 @@ def batches(readings: list, batch_size: int, speed: float, interval_seconds: int
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--url', default=os.environ.get('CIP_URL', 'http://127.0.0.1:8000'),
-                        help='server base URL (default $CIP_URL or http://127.0.0.1:8000)')
+    parser.add_argument('--url', default=os.environ.get('CIP_URL', 'http://127.0.0.1:7000'),
+                        help='server base URL (default $CIP_URL or http://127.0.0.1:7000)')
     parser.add_argument('--data-dir', type=Path, default=None, help='folder with CIP_Log*.xlsx (default as serve.py)')
     parser.add_argument('--speed', type=float, default=60, help='x real time; 0 = as fast as possible (default 60)')
     parser.add_argument('--batch-size', type=int, default=1000, help=f'readings per request (max {MAX_READINGS_PER_REQUEST})')

@@ -20,7 +20,8 @@ from pathlib import Path
 
 from . import auth
 from .db import CODE, Database, schema_for
-from .files import FileStore
+from .datastore import DataStore
+from .files import legacy_folder
 
 logger = logging.getLogger(__name__)
 
@@ -176,8 +177,8 @@ def _iso(value):
 
 
 class Platform:
-    def __init__(self, db: Database, files: FileStore):
-        self.db, self.files = db, files
+    def __init__(self, db: Database, data: DataStore):
+        self.db, self.data = db, data
 
     # ------------------------------------------------------------ tenants
     def tenants(self) -> list[Tenant]:
@@ -238,7 +239,7 @@ class Platform:
         schema = schema_for(code)
         try:
             self.db.migrate_tenant(schema)
-            self.files.data_dir(schema)
+            self.data.ensure_rules(schema, RULES_DIR / 'proposed_tact_rules.json')
             if not seeded:
                 self.create_user(self.tenant(tenant_id), {**admin, 'role': 'admin'})
         except Exception:
@@ -287,18 +288,18 @@ class Platform:
             logos.pop(slot, None)
         else:
             try:
-                logos[slot] = self.files.save_logo(tenant.schema, slot, data)
+                logos[slot] = self.data.save_logo(tenant.schema, slot, data)
             except ValueError as exc:
                 raise bad(str(exc)) from None
         branding['logos'] = logos
         updated = self._update(tenant_id, branding=branding)
         if old and old != logos.get(slot):
-            self.files.delete(tenant.schema, old)
+            self.data.delete_asset(tenant.schema, old)
         return updated
 
     def logo_file(self, tenant: Tenant, slot: str) -> bytes | None:
         name = ((tenant.branding or {}).get('logos') or {}).get(slot)
-        return self.files.read(tenant.schema, name) if name else None
+        return self.data.read_asset(tenant.schema, name) if name else None
 
     def platform_view(self, tenant: Tenant) -> dict:
         view = public_view(tenant)
@@ -497,7 +498,7 @@ class Platform:
         return self.restore_seeded(tenant, data_source)
 
     def restore_seeded(self, tenant: Tenant, data_source: Path | None) -> Tenant:
-        """Put back any missing seeded branding (logos, texts) and demo data files."""
+        """Put back any missing seeded branding (logos, texts) and demo data (imported into the tenant's tables)."""
         seed = SEED_DIR / 'rinsewise'
         sources = {'main': 'logo.svg', 'dark': 'logo-dark.svg', 'icon': 'icon.svg', 'signin': 'logo.svg',
                    'report': 'logo.svg'}
@@ -506,10 +507,10 @@ class Platform:
         changed = False
         for slot, source in sources.items():
             name = logos.get(slot)
-            if name and self.files.exists(tenant.schema, name):
+            if name and self.data.has_asset(tenant.schema, name):
                 continue
             logos[slot] = f'branding/{slot}-seed{slot}.svg'
-            self.files.copy_in(tenant.schema, logos[slot], seed / source)
+            self.data.put_asset(tenant.schema, logos[slot], (seed / source).read_bytes())
             changed = True
         for field in ('tagline', 'headline'):
             if not branding.get(field):
@@ -519,13 +520,27 @@ class Platform:
             branding['logos'] = logos
             tenant = self._update(tenant.id, branding=branding)
             logger.info('Restored seeded branding of %s', tenant.name)
-        if data_source and Path(data_source).is_dir():
-            data_dir = self.files.data_dir(tenant.schema)
-            for source in sorted(Path(data_source).iterdir()):
-                if source.is_file() and not source.name.startswith('.') and not (data_dir / source.name).exists():
-                    self.files.copy_in(tenant.schema, f'data/{source.name}', source)
-                    logger.info('Demo data: copied %s', source.name)
+        if data_source:
+            for name in self.data.import_folder(tenant.schema, Path(data_source)):
+                logger.info('Demo data: imported %s', name)
         aliases = RULES_DIR / 'object_aliases.json'
-        if aliases.exists() and not self.files.exists(tenant.schema, 'data/object_aliases.json'):
-            self.files.copy_in(tenant.schema, 'data/object_aliases.json', aliases)
+        if aliases.exists() and not self.data.has_data(tenant.schema, aliases.name):
+            self.data.save_data(tenant.schema, aliases.name, aliases.read_bytes())
         return tenant
+
+    def import_legacy_files(self, tenant: Tenant) -> None:
+        """Move a tenant's data and logos from the file store of earlier versions (FILES_ROOT) into its tables.
+        Only what the tables do not have yet is imported, so this is safe to run on every start."""
+        folder = legacy_folder(tenant.schema, 'data')
+        if folder is not None:
+            for name in self.data.import_folder(tenant.schema, folder):
+                logger.info('%s: moved %s from the file store into the database', tenant.schema, name)
+        branding = legacy_folder(tenant.schema, 'branding')
+        if branding is None:
+            return
+        for slot, name in ((tenant.branding or {}).get('logos') or {}).items():
+            path = branding / name.removeprefix('branding/')
+            if path.parent == branding and path.is_file() and not path.is_symlink() \
+                    and not self.data.has_asset(tenant.schema, name):
+                self.data.put_asset(tenant.schema, name, path.read_bytes())
+                logger.info('%s: moved logo %s from the file store into the database', tenant.schema, name)

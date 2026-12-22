@@ -1,12 +1,13 @@
 """Start the multi-tenant Rinsewise server (what the Docker image runs).
 
-Startup order: wait for PostgreSQL and the file store -> create/update the platform tables -> seed the platform
-Tenant Admin and the demo tenant (Rinsewise) -> migrate every tenant schema and restore missing seeded branding ->
+Startup order: wait for PostgreSQL -> create/update the platform tables -> seed the platform Tenant Admin and the
+demo tenant (Rinsewise; its data files are imported into its tables) -> migrate every tenant schema, import any
+data left in the old file store and restore missing seeded branding ->
 start one CIP engine per active tenant -> serve HTTP.
 
 Environment (see docker-compose.yml and .env.example):
     DATABASE_URL or POSTGRES_HOST/PORT/DB/USER/PASSWORD
-    FILES_ROOT                  uploaded files (default /files), one folder per tenant
+    FILES_ROOT                  old file store (default /files): imported into the database once, if mounted
     JWT_SECRET                  signs login tokens: CHANGE BEFORE GOING LIVE
     PLATFORM_ADMIN_USERNAME     default tenantadmin
     PLATFORM_ADMIN_PASSWORD     default demo123: CHANGE BEFORE GOING LIVE (re-applied on every start when set)
@@ -29,8 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cip_alerting.tenancy import auth  # noqa: E402
 from cip_alerting.tenancy.db import Database, database_url, wait_for_db  # noqa: E402
 from cip_alerting.tenancy.engines import Engines  # noqa: E402
-from cip_alerting.tenancy.files import FileStore  # noqa: E402
-from cip_alerting.tenancy.platform import Platform  # noqa: E402
+from cip_alerting.tenancy.datastore import DataStore  # noqa: E402
+from cip_alerting.tenancy.platform import RULES_DIR, Platform  # noqa: E402
 from cip_alerting.tenancy.server import App, serve  # noqa: E402
 
 
@@ -61,9 +62,8 @@ def main() -> None:
     wait_for_db(url)
     db = Database(url)
     db.migrate_platform()
-    files = FileStore()
-    files.wait_ready()
-    platform = Platform(db, files)
+    data = DataStore(db)
+    platform = Platform(db, data)
     platform.ensure_platform_admin(_env('PLATFORM_ADMIN_USERNAME', 'tenantadmin'), platform_password or 'demo123',
                                    reset=bool(platform_password))
     if _env('SEED_DEMO', '1') not in ('0', 'false', 'no', 'off'):
@@ -72,16 +72,18 @@ def main() -> None:
                                   data_source=Path(_env('DEMO_DATA_DIR', '/seed-data')))
         log.info('Demo tenant %s: sign in at /%s/login', demo.name, demo.url_id)
 
-    engines = Engines(db, files)
+    engines = Engines(db, data)
     for tenant in platform.tenants():
         db.migrate_tenant(tenant.schema)
+        data.ensure_rules(tenant.schema, RULES_DIR / 'proposed_tact_rules.json')
+        platform.import_legacy_files(tenant)   # once: data and logos left in the old file store
         if tenant.seeded:
             platform.restore_seeded(tenant, None)
         if tenant.active:
             engines.launch(tenant)
 
-    port = int(_env('PORT', '8000'))
-    server = serve(App(db, files, platform, engines, auth.Signer(secret)), '0.0.0.0', port)
+    port = int(_env('PORT', '7000'))
+    server = serve(App(db, data, platform, engines, auth.Signer(secret)), '0.0.0.0', port)
     log.info('Rinsewise listening on port %d: platform console at /platform', port)
     signal.signal(signal.SIGTERM, _stop)
     try:

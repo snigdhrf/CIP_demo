@@ -70,7 +70,8 @@ from .models import ALERT_RAISED, CYCLE_CLOSED, Alert, Event, Reading, json_safe
 from .notify import Notifier
 from .rules import FLOW_THRESHOLDS, TACT_PARAMETERS, duration_limit, is_flow_below_reference
 from .proposed_rules import RuleSet
-from .simulator import load_readings_with_report, pings
+from .loader import load_logs
+from .simulator import pings, prepare_readings
 from .store import MEMORY, Store
 from .thresholds import DURATION_THRESHOLDS, FLOWS, load_reference
 from .water import WaterConsumption, load_water_consumption
@@ -121,16 +122,47 @@ SITE_DEFAULTS = {
 
 def load_site(data_dir) -> dict:
     """Branding and display names from <data dir>/site.json (all optional), over the defaults."""
-    site = {**SITE_DEFAULTS, 'lines': {}}
     path = Path(data_dir) / 'site.json'
     if path.exists():
         try:
-            data = json.loads(path.read_text(encoding='utf-8'))
-            if isinstance(data, dict):
-                site.update({k: v for k, v in data.items() if not k.startswith('_')})
+            return site_from_dict(json.loads(path.read_text(encoding='utf-8')))
         except (OSError, json.JSONDecodeError):
             logger.exception('Could not read %s; using the default branding', path)
+    return site_from_dict({})
+
+
+def site_from_dict(data) -> dict:
+    """Site settings (keys starting with _ are comments) over the defaults."""
+    site = {**SITE_DEFAULTS, 'lines': {}}
+    if isinstance(data, dict):
+        site.update({k: v for k, v in data.items() if not k.startswith('_')})
     return site
+
+
+class FileSource:
+    """Where a ReplayService gets its data: the files in ``settings.data_dir`` (single-site server, batch runs).
+    The multi-tenant server passes a database source instead (tenancy/datastore.py) with the same methods."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+
+    def has_logs(self) -> bool:
+        return bool(self.settings.log_files)
+
+    def reference(self):
+        return load_reference(self.settings.reference_file, self.settings.object_aliases)
+
+    def logs(self) -> tuple[pd.DataFrame, pd.DataFrame]:
+        return load_logs(self.settings.log_files)
+
+    def water(self) -> WaterConsumption | None:
+        return load_water_consumption(self.settings.water_consumption_file, self.settings.water_unit)
+
+    def site(self) -> dict:
+        return load_site(self.settings.data_dir)
+
+    def rule_set(self):
+        return None   # LiveMonitor loads rules/proposed_tact_rules.json
 
 
 def split_object(name: str) -> tuple[str, str]:
@@ -183,15 +215,16 @@ class ReplayService:
                  start_at: pd.Timestamp | None = None, max_wait_seconds: float = 5.0, loop: bool = False,
                  *, mode: str = 'replay', store: Store | None = None, ingest_token: str | None = None,
                  stale_after_seconds: float = STALE_AFTER_SECONDS, tick_seconds: float = 15.0,
-                 notifier: Notifier | None = None):
+                 notifier: Notifier | None = None, source=None):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, not {mode!r}')
         self.settings = settings or Settings()
         self.mode = mode
         self.lock = threading.RLock()
         self.store = store if store is not None else Store(MEMORY)
-        self.monitor = LiveMonitor(load_reference(self.settings.reference_file, self.settings.object_aliases), self.settings)
-        self.readings, report = load_readings_with_report(self.settings) if mode == 'replay' else ([], None)
+        source = source if source is not None else FileSource(self.settings)
+        self.monitor = LiveMonitor(source.reference(), self.settings, rule_set=source.rule_set())
+        self.readings, report = prepare_readings(*source.logs(), self.settings) if mode == 'replay' else ([], None)
         # Log files that could not be read (e.g. a truncated download); shown on the page as a data warning.
         self.skipped_files: list[dict] = [] if report is None or 'Read Error' not in report else [
             {'file': row['Source File'], 'error': row['Read Error']}
@@ -199,12 +232,12 @@ class ReplayService:
         self.shift_days = int(report.attrs.get('shiftDays', 0)) if report is not None else 0
         self.water: WaterConsumption | None = None   # plant water use per day (water.py); None = not available
         try:
-            self.water = load_water_consumption(self.settings.water_consumption_file, self.settings.water_unit)
+            self.water = source.water()
             if self.water is not None and self.shift_days:   # keep the meter days in step with the shifted logs
                 self.water.daily.index = self.water.daily.index + pd.Timedelta(days=self.shift_days)
         except Exception:   # a bad consumption file must not stop the monitor
             logger.exception('Could not read the water consumption file; the metric is hidden')
-        self.site = load_site(self.settings.data_dir)
+        self.site = source.site()
         self.data_start = self.readings[0].timestamp if self.readings else None
         self.data_end = self.readings[-1].timestamp if self.readings else None
         # Every object in the replayed logs and whether the reference workbook has thresholds for it, so the
@@ -1243,5 +1276,5 @@ def make_handler(service: ReplayService, web_dir: Path = WEB_DIR):
     return type('Handler', (CipHandler,), {'svc': service, 'web_dir': web_dir})
 
 
-def serve(service: ReplayService, host: str = '127.0.0.1', port: int = 8000) -> ThreadingHTTPServer:
+def serve(service: ReplayService, host: str = '127.0.0.1', port: int = 7000) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), make_handler(service))

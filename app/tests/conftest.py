@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cip_alerting.tenancy import auth  # noqa: E402
 from cip_alerting.tenancy.db import Database, database_url, wait_for_db  # noqa: E402
 from cip_alerting.tenancy.engines import Engines  # noqa: E402
-from cip_alerting.tenancy.files import FileStore  # noqa: E402
+from cip_alerting.tenancy.datastore import DataStore  # noqa: E402
 from cip_alerting.tenancy.platform import Platform  # noqa: E402
 from cip_alerting.tenancy.server import App, serve  # noqa: E402
 
@@ -52,29 +52,27 @@ def db():
 
 
 @pytest.fixture(scope='session')
-def files(tmp_path_factory):
-    store = FileStore(tmp_path_factory.mktemp('files'))
-    store.wait_ready()
-    return store
+def data(db):
+    return DataStore(db)
 
 
 @pytest.fixture(scope='session')
-def platform(db, files):
-    p = Platform(db, files)
+def platform(db, data):
+    p = Platform(db, data)
     p.ensure_platform_admin('tenantadmin', 'demo123', reset=True)
     return p
 
 
 @pytest.fixture(scope='session')
-def engines(db, files):
-    e = Engines(db, files)
+def engines(db, data):
+    e = Engines(db, data)
     yield e
     e.stop_all()
 
 
 @pytest.fixture(scope='session')
-def server(db, files, platform, engines):
-    app = App(db, files, platform, engines, auth.Signer(SECRET))
+def server(db, data, platform, engines):
+    app = App(db, data, platform, engines, auth.Signer(SECRET))
     httpd = serve(app, '127.0.0.1', 0)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()

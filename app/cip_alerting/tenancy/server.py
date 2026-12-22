@@ -38,7 +38,8 @@ from ..models import json_safe
 from . import auth
 from .db import Database, IsolationError, request_tenant
 from .engines import Engines, NotReady
-from .files import IMAGE_TYPES, MAX_DATA_BYTES, FileStore
+from .datastore import DataStore
+from .files import IMAGE_TYPES, MAX_DATA_BYTES
 from .platform import (DEFAULT_LOGOS, LOGO_LABELS, LOGO_SLOTS, RESERVED_IDS, SIDEBARS, TENANT_ROLES, THEME_PRESETS, WRITE_ROLES,
                        Platform, PlatformError, Tenant, public_view, user_view)
 
@@ -65,9 +66,9 @@ GENERIC_LOGIN_ERROR = 'Wrong username or password'
 
 
 class App:
-    def __init__(self, db: Database, files: FileStore, platform: Platform, engines: Engines, signer: auth.Signer,
+    def __init__(self, db: Database, data: DataStore, platform: Platform, engines: Engines, signer: auth.Signer,
                  web_dir: Path = WEB_DIR):
-        self.db, self.files, self.platform, self.engines, self.signer = db, files, platform, engines, signer
+        self.db, self.data, self.platform, self.engines, self.signer = db, data, platform, engines, signer
         self.web_dir = web_dir
         self.throttle = auth.LoginThrottle()
 
@@ -272,7 +273,7 @@ def make_handler(app: App):
 
         def _logo(self, tenant: Tenant, slot: str, public: bool):
             data = app.platform.logo_file(tenant, slot)
-            if data is None:   # not uploaded (or missing on disk): the Encytics default
+            if data is None:   # not uploaded (or missing from the database): the Encytics default
                 path = STATIC_DIR / DEFAULT_LOGOS[slot].removeprefix('/static/')
                 data, ext = path.read_bytes(), path.suffix.lstrip('.')
             else:
@@ -387,7 +388,7 @@ def make_handler(app: App):
                 if len(rest) == 4 and rest[2] == 'logo' and rest[3] in LOGO_SLOTS:
                     return self._logo(tenant, rest[3], public=False)
                 if rest[2:] == ['files']:
-                    return self._json({'files': app.files.list_data(tenant.schema)})
+                    return self._json({'files': app.data.list_data(tenant.schema)})
             return self._error(HTTPStatus.NOT_FOUND, 'Not found')
 
         def _tenant_view(self, tenant: Tenant) -> dict:
@@ -433,16 +434,16 @@ def make_handler(app: App):
                 body = self._body(MAX_UPLOAD_JSON)
                 tenant = platform.tenant(tenant_id)
                 try:
-                    app.files.save_data(tenant.schema, str(body.get('name') or ''), _b64(body.get('data')))
+                    app.data.save_data(tenant.schema, str(body.get('name') or ''), _b64(body.get('data')))
                 except ValueError as exc:
                     raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
-                return self._json({'files': app.files.list_data(tenant.schema)})
+                return self._json({'files': app.data.list_data(tenant.schema)})
             if len(action) == 2 and action[0] == 'files' and method == 'DELETE':
                 tenant = platform.tenant(tenant_id)
                 if not re.match(r'^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,120}$', action[1]):
                     return self._error(HTTPStatus.NOT_FOUND, 'Not found')
-                app.files.delete(tenant.schema, f'data/{action[1]}')
-                return self._json({'files': app.files.list_data(tenant.schema)})
+                app.data.delete_data(tenant.schema, action[1])
+                return self._json({'files': app.data.list_data(tenant.schema)})
             if action == ['reload'] and method == 'POST':
                 tenant = platform.tenant(tenant_id)
                 if not tenant.active:
@@ -470,5 +471,5 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def serve(app: App, host: str = '0.0.0.0', port: int = 8000) -> Server:
+def serve(app: App, host: str = '0.0.0.0', port: int = 7000) -> Server:
     return Server((host, port), make_handler(app))

@@ -82,22 +82,32 @@ def load_water_consumption(path: Path, unit: str = 'm³') -> WaterConsumption | 
     if not path.exists():
         logger.info('No water consumption file at %s; the metric is hidden', path)
         return None
-    raw = pd.read_excel(path, sheet_name=0)
+    return water_from_frame(read_water_frame(path, path.name), unit, path.name)
+
+
+def read_water_frame(source, name: str) -> pd.DataFrame:
+    """The workbook's Date, FM reading and Per Day Consumption columns, typed (bad values become NaN/NaT)."""
+    raw = pd.read_excel(source, sheet_name=0)
     raw.columns = [str(col).strip() for col in raw.columns]   # the sample file's header is 'Date ' (trailing space)
     missing = [col for col in COLUMNS if col not in raw.columns]
     if missing:
-        raise ValueError(f'{path.name}: missing columns {missing} (expected {list(COLUMNS)})')
+        raise ValueError(f'{name}: missing columns {missing} (expected {list(COLUMNS)})')
     df = raw[list(COLUMNS)].rename(columns=COLUMNS)
     df['date'] = pd.to_datetime(df['date'], errors='coerce').dt.normalize()
     df['meter'] = pd.to_numeric(df['meter'], errors='coerce')
     df['consumption'] = pd.to_numeric(df['consumption'], errors='coerce')
-    df = df[df['date'].notna() & df['consumption'].notna()].sort_values('date')
+    return df
+
+
+def water_from_frame(df: pd.DataFrame, unit: str = 'm³', source_file: str | None = None) -> WaterConsumption:
+    """Daily consumption from typed rows (columns date, meter, consumption) in their original order."""
+    df = df[df['date'].notna() & df['consumption'].notna()].sort_values('date', kind='stable')
     df = df.drop_duplicates('date', keep='last')
     from_meter = df['meter'].shift(-1) - df['meter']
     bad = from_meter.notna() & (from_meter - df['consumption']).abs().gt(1e-6)
     mismatches = df.loc[bad, 'date'].dt.strftime('%Y-%m-%d').tolist()
     if mismatches:
-        logger.warning('%s: %d day(s) where consumption differs from the meter readings: %s', path.name,
+        logger.warning('%s: %d day(s) where consumption differs from the meter readings: %s', source_file,
                        len(mismatches), ', '.join(mismatches[:10]))
     return WaterConsumption(daily=df.set_index('date')['consumption'].astype(float), unit=unit,
-                            source_file=path.name, mismatches=mismatches)
+                            source_file=source_file, mismatches=mismatches)

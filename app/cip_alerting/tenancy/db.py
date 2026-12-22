@@ -3,8 +3,10 @@
 Layout
 ------
 - ``public`` holds only the platform tables: ``tenants`` and ``platform_users``.
-- ``t_<code>`` (one per tenant) holds every CIP table (alerts, audit_log, runs, targets, meta) and that tenant's
-  ``users``. Nothing in a tenant schema refers to another schema.
+- ``t_<code>`` (one per tenant) holds every CIP table (alerts, audit_log, runs, targets, meta), that tenant's
+  ``users``, and its data: imported uploads (data_files, cip_readings, reference_limits, water_consumption,
+  site_settings, cip_lines, object_aliases), logos (branding_assets) and proposed rules (rule_sets); see
+  datastore.py. Nothing in a tenant schema refers to another schema.
 
 Isolation
 ---------
@@ -235,6 +237,77 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_login_at TIMESTAMPTZ
+);
+"""),
+    (2, """
+-- Data that used to be files (tenancy/datastore.py). Every data row points to the upload it came from, so
+-- deleting the data_files row removes the upload's rows.
+CREATE TABLE IF NOT EXISTS data_files (
+    name        TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL CHECK (kind IN ('cip_log', 'reference', 'water', 'site', 'aliases')),
+    bytes       BIGINT NOT NULL,
+    row_count   INTEGER NOT NULL,
+    details     JSONB NOT NULL DEFAULT '{}'::jsonb,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_file_per_singleton_kind ON data_files (kind) WHERE kind <> 'cip_log';
+CREATE TABLE IF NOT EXISTS cip_readings (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    excel_row INTEGER NOT NULL,
+    line TEXT NOT NULL,
+    read_at TIMESTAMP NOT NULL,
+    object TEXT, recipe TEXT, activity TEXT, step TEXT,
+    time_in_seconds DOUBLE PRECISION, temp_sp DOUBLE PRECISION, return_temp DOUBLE PRECISION,
+    supply_flow DOUBLE PRECISION, return_flow DOUBLE PRECISION, min_return_flow_sp DOUBLE PRECISION,
+    return_conductivity DOUBLE PRECISION, caustic_sp DOUBLE PRECISION, acid_sp DOUBLE PRECISION,
+    final_rinse_cond_sp DOUBLE PRECISION, flip DOUBLE PRECISION,
+    PRIMARY KEY (source_file, excel_row)
+);
+CREATE INDEX IF NOT EXISTS cip_readings_by_object ON cip_readings (line, object, read_at);
+CREATE TABLE IF NOT EXISTS reference_limits (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    sheet TEXT NOT NULL,
+    row_no INTEGER NOT NULL,
+    object TEXT,
+    data JSONB NOT NULL,
+    PRIMARY KEY (sheet, row_no)
+);
+CREATE TABLE IF NOT EXISTS water_consumption (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    row_no INTEGER PRIMARY KEY,
+    day DATE,
+    meter_reading DOUBLE PRECISION,
+    consumption DOUBLE PRECISION
+);
+CREATE TABLE IF NOT EXISTS site_settings (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    key TEXT PRIMARY KEY,
+    value JSONB
+);
+CREATE TABLE IF NOT EXISTS cip_lines (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    line TEXT PRIMARY KEY,
+    name TEXT,
+    description TEXT,
+    extra JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE IF NOT EXISTS object_aliases (
+    source_file TEXT NOT NULL REFERENCES data_files (name) ON DELETE CASCADE,
+    log_object TEXT PRIMARY KEY,
+    reference_object TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS branding_assets (
+    name TEXT PRIMARY KEY,
+    content_type TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rule_sets (
+    id TEXT PRIMARY KEY,
+    definition JSONB NOT NULL,
+    source TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """),
 ]

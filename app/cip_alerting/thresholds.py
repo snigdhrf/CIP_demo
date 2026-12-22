@@ -139,15 +139,30 @@ def _float(value) -> float:
         return math.nan
 
 
-def load_reference(path: Path, aliases: dict | None = None) -> Reference:
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(f'Reference workbook not found: {path.resolve()}')
-    sheets = pd.ExcelFile(path)
-    summary = pd.read_excel(sheets, sheet_name=SUMMARY_SHEET)
-    process = pd.read_excel(sheets, sheet_name=PROCESS_SHEET)
-    water_clear = (pd.read_excel(sheets, sheet_name=WATER_CLEAR_SHEET)
-                   if WATER_CLEAR_SHEET in sheets.sheet_names else None)
+def load_reference(path, aliases: dict | None = None) -> Reference:
+    """Read the reference workbook from a path or a binary file object (an upload)."""
+    if isinstance(path, (str, Path)):
+        path = Path(path)
+        if not path.exists():
+            raise FileNotFoundError(f'Reference workbook not found: {path.resolve()}')
+    sheets = read_reference_sheets(path)
+    return reference_from_frames(sheets[SUMMARY_SHEET], sheets[PROCESS_SHEET], sheets.get(WATER_CLEAR_SHEET), aliases)
+
+
+def read_reference_sheets(source) -> dict[str, pd.DataFrame]:
+    """The sheets the app uses (Summary, Process CIP Water Consumption, optional Water clear) as frames."""
+    sheets = pd.ExcelFile(source)
+    missing = [name for name in (SUMMARY_SHEET, PROCESS_SHEET) if name not in sheets.sheet_names]
+    if missing:
+        raise ValueError(f'Reference workbook is missing the sheet(s) {missing}')
+    frames = {name: pd.read_excel(sheets, sheet_name=name) for name in (SUMMARY_SHEET, PROCESS_SHEET)}
+    if WATER_CLEAR_SHEET in sheets.sheet_names:
+        frames[WATER_CLEAR_SHEET] = pd.read_excel(sheets, sheet_name=WATER_CLEAR_SHEET)
+    return frames
+
+
+def reference_from_frames(summary: pd.DataFrame, process: pd.DataFrame, water_clear: pd.DataFrame | None = None,
+                          aliases: dict | None = None) -> Reference:
     thresholds = build_thresholds(summary, process)
     aliases = dict(aliases or {})
     missing = sorted(set(aliases.values()) - set(thresholds['Object']))

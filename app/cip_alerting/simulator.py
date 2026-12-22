@@ -32,6 +32,12 @@ def load_readings_with_report(settings: Settings | None = None) -> tuple[list[Re
     """Readings plus the per-file load report (which shows log files that could not be read)."""
     settings = settings or Settings()
     logs, report = load_logs(settings.log_files)
+    return prepare_readings(logs, report, settings)
+
+
+def prepare_readings(logs: pd.DataFrame, report: pd.DataFrame,
+                     settings: Settings) -> tuple[list[Reading], pd.DataFrame]:
+    """Readings from loaded log records (files or database), shifted to end today when the settings say so."""
     report.attrs['shiftDays'] = 0
     if settings.align_to_today and len(logs):
         # Demo: move every reading by whole days so the data ends today (weekdays and times of day keep their pattern)

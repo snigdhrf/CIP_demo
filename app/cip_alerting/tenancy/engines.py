@@ -1,9 +1,10 @@
-"""One CIP engine (``ReplayService``) per active tenant, each with its own store, data folder and monitor.
+"""One CIP engine (``ReplayService``) per active tenant, each with its own store, data and monitor.
 
-A tenant with CIP_Log*.xlsx files in its data folder replays them (like the single-site demo); a tenant without
-log files runs in live mode and takes readings from its gateways (POST /api/readings with a gateway token).
-A tenant that has not uploaded ``CIP Reference Limits.xlsx`` yet runs on an empty template: every asset shows as
-not monitored until the workbook is uploaded and the engine reloaded from the platform console.
+The data comes from the tenant's tables (datastore.py). A tenant with imported CIP logs replays them (like the
+single-site demo); a tenant without logs runs in live mode and takes readings from its gateways
+(POST /api/readings with a gateway token). A tenant that has not uploaded ``CIP Reference Limits.xlsx`` yet runs on
+an empty reference: every asset shows as not monitored until the workbook is uploaded and the engine reloaded
+from the platform console.
 
 Engines start in background threads (the demo's workbooks take a few seconds to load); until one is ready the
 API answers 503 with ``{"starting": true}`` and the page retries.
@@ -14,21 +15,17 @@ import logging
 import os
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
-
 import pandas as pd
 
 from ..api import ReplayService
 from ..config import Settings
 from ..notify import Notifier
 from .db import Database
-from .files import FileStore
+from .datastore import DataStore
 from .pgstore import PgStore
-from .platform import SEED_DIR, Tenant
+from .platform import Tenant
 
 logger = logging.getLogger(__name__)
-
-EMPTY_REFERENCE = SEED_DIR / 'empty-reference.xlsx'
 
 
 def _env(name: str, default: str = '') -> str:
@@ -52,8 +49,8 @@ class Slot:
 
 
 class Engines:
-    def __init__(self, db: Database, files: FileStore):
-        self.db, self.files = db, files
+    def __init__(self, db: Database, data: DataStore):
+        self.db, self.data = db, data
         self.slots: dict[str, Slot] = {}
         self.lock = threading.Lock()
         self.speed = float(_env('CIP_SPEED', '60'))
@@ -61,17 +58,14 @@ class Engines:
         self.stale_after = float(_env('CIP_STALE_AFTER_SECONDS', '180'))
 
     def build(self, tenant: Tenant) -> ReplayService:
-        data_dir = self.files.data_dir(tenant.schema)
-        aliases = data_dir / 'object_aliases.json'
-        has_reference = (data_dir / Settings.reference_file_name).is_file()
-        settings = Settings(data_dir=data_dir, object_aliases_file=aliases if aliases.is_file() else None,
-                            reference_path=None if has_reference else EMPTY_REFERENCE)
-        mode = 'replay' if settings.log_files else 'live'
+        settings = Settings(object_aliases_file=None)
+        source = self.data.source(tenant.schema, settings)
+        mode = 'replay' if source.has_logs() else 'live'
         store = PgStore(self.db, tenant.schema)
         # Teams / email settings from the environment belong to the pre-onboarded demo tenant only.
         notifier = Notifier.from_env(store=store) if tenant.seeded else Notifier(store=store)
         service = ReplayService(settings, speed=self.speed, loop=True, mode=mode, store=store, ingest_token=None,
-                                notifier=notifier, stale_after_seconds=self.stale_after)
+                                notifier=notifier, stale_after_seconds=self.stale_after, source=source)
         service.site = {**service.site, 'product': tenant.name}
         if mode == 'replay':
             service.start_at = pd.Timestamp(self.start) if self.start else service.data_end - pd.Timedelta(days=2)

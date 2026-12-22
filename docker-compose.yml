@@ -1,8 +1,9 @@
-# Rinsewise (multi-tenant): `docker compose up -d --build`, then open http://<host>:8080/platform
+# Rinsewise (multi-tenant): `docker compose up -d --build`, then open http://<host>:7080/platform
 # Same command on a Mac (Docker Desktop or Colima) and on EC2. Settings come from .env (copy .env.example).
 #
-#   db         PostgreSQL 16. Schema public = platform tables (tenants, platform_users); t_<code> = one tenant each.
-#   rinsewise  web app and API (port 8000 in the container, ${RINSEWISE_PORT:-8080} on the host). Waits for db.
+#   db         PostgreSQL 16. Schema public = platform tables (tenants, platform_users); t_<code> = one tenant each,
+#              with all of its data (CIP readings, reference limits, water, site settings, logos, rules).
+#   rinsewise  web app and API (port 7000 in the container, ${RINSEWISE_PORT:-7080} on the host). Waits for db.
 #   tests      tenant-isolation tests, only with: docker compose --profile test run --rm tests
 services:
   db:
@@ -31,10 +32,12 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${RINSEWISE_PORT:-8080}:8000"
+      - "${RINSEWISE_PORT:-7080}:7000"
+    # Every tenant's data (alerts, users, imported CIP data, logos) lives in PostgreSQL: there is no file store.
+    # Upgrading an install that still has the old rinsewise-files volume? Add "- rinsewise-files:/files" here
+    # (and the volume below) for one start: its data and logos are imported into the database. See README.
     volumes:
-      - rinsewise-files:/files                      # uploads: tenants/t_<code>/branding/ and tenants/t_<code>/data/
-      - ${DEMO_DATA:-./demo-data}:/seed-data:ro     # files that seed the Rinsewise demo tenant's CIP data
+      - ${DEMO_DATA:-./demo-data}:/seed-data:ro     # workbooks imported once into the Rinsewise demo tenant's tables
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
@@ -71,7 +74,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/healthz', timeout=4)"]
       interval: 15s
       timeout: 5s
       start_period: 90s
@@ -85,17 +88,17 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - ${DEMO_DATA:-./demo-data}:/seed-data:ro    # demo workbooks: database import must match the files
     environment:
       POSTGRES_HOST: db
       POSTGRES_USER: "${POSTGRES_USER:-rinsewise}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rinsewise}"
       POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
       TEST_DATABASE: rinsewise_test      # the tests create, use and drop their own database; app data is untouched
-      FILES_ROOT: /tmp/files
     read_only: true
     tmpfs:
       - /tmp:uid=10001,gid=10001
 
 volumes:
   rinsewise-pg:
-  rinsewise-files:

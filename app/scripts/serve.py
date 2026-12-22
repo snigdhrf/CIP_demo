@@ -1,8 +1,8 @@
 """Start the Rinsewise: replay the logs as live 60-second pings (or take readings from gateways) and serve the UI.
 
-    python scripts/serve.py                     # http://127.0.0.1:8000
+    python scripts/serve.py                     # http://127.0.0.1:7000
     python scripts/serve.py --speed 600         # 10 simulated minutes per second
-    python scripts/serve.py --start "2026-07-10 06:00" --port 8080
+    python scripts/serve.py --start "2026-07-10 06:00" --port 7080
     python scripts/serve.py --mode live         # no replay: gateways POST /api/readings
 
 By default the first part of the logs is processed instantly (so the page opens
@@ -60,7 +60,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--data-dir', type=Path, default=_env('CIP_DATA_DIR'))
     parser.add_argument('--host', default=_env('CIP_HOST', '127.0.0.1'))
-    parser.add_argument('--port', type=int, default=int(_env('CIP_PORT', 8000)))
+    parser.add_argument('--port', type=int, default=int(_env('CIP_PORT', 7000)))
     parser.add_argument('--speed', type=float, default=float(_env('CIP_SPEED', 60)),
                         help='x real time; 60 = one simulated minute per second')
     parser.add_argument('--start', default=_env('CIP_START'),

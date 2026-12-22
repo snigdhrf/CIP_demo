@@ -232,20 +232,25 @@ class RuleSet:
         return {**self.status(), 'definitions': [r.to_dict() for r in self.rules] if self.mode != 'off' else []}
 
 
-def load_rule_set(mode: str | None = None, path: str | os.PathLike | None = None) -> RuleSet:
-    """Rules from ``path`` (default ``rules/proposed_tact_rules.json``) in ``mode`` (default $CIP_PROPOSED_RULES)."""
+def load_rule_set(mode: str | None = None, path: str | os.PathLike | None = None, *,
+                  data: dict | None = None, source: str | None = None) -> RuleSet:
+    """Rules in ``mode`` (default $CIP_PROPOSED_RULES) from ``data`` (a parsed rule document, e.g. from the
+    database) or else from ``path`` (default ``rules/proposed_tact_rules.json``)."""
     mode = (mode or default_mode()).strip().lower()
     if mode not in MODES:
         raise ValueError(f'CIP_PROPOSED_RULES must be one of {", ".join(MODES)}, not {mode!r}')
     if mode == 'off':
         return RuleSet(mode='off', rules=[])
-    path = Path(path) if path else default_rules_file()
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        raise RuleFileError(f'Proposed rules file not found: {path}') from None
-    except json.JSONDecodeError as exc:
-        raise RuleFileError(f'{path}: not valid JSON ({exc})') from None
+    if data is None:
+        path = Path(path) if path else default_rules_file()
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            raise RuleFileError(f'Proposed rules file not found: {path}') from None
+        except json.JSONDecodeError as exc:
+            raise RuleFileError(f'{path}: not valid JSON ({exc})') from None
+    else:
+        path = source or 'database'
     if not isinstance(data, dict) or not isinstance(data.get('rules'), list):
         raise RuleFileError(f'{path}: expected an object with a "rules" list')
     rules = [_parse_rule(raw, i) for i, raw in enumerate(data['rules'])]

@@ -18,13 +18,13 @@ docker compose up -d --build
 ```
 
 The same single command works on a Mac (Docker Desktop or Colima) and on an EC2 host. It starts PostgreSQL
-(`db`) and the app (`rinsewise`). The app waits for the database and the file store, runs migrations,
-seeds the demo, and then serves on port 8080. The first start takes about a minute.
+(`db`) and the app (`rinsewise`). The app waits for the database, runs migrations,
+seeds the demo, and then serves on port 7080. The first start takes about a minute.
 
 | URL | Who | Demo credentials |
 |---|---|---|
-| `http://<host>:8080/platform` (or just `http://<host>:8080`) | Platform console (platform **Tenant Admin**) | `tenantadmin` / `demo123` |
-| `http://<host>:8080/s0qo2jrloryv/login` | Rinsewise demo tenant (its **Tenant Admin**) | `admin` / `demo123` |
+| `http://<host>:7080/platform` (or just `http://<host>:7080`) | Platform console (platform **Tenant Admin**) | `tenantadmin` / `demo123` |
+| `http://<host>:7080/s0qo2jrloryv/login` | Rinsewise demo tenant (its **Tenant Admin**) | `admin` / `demo123` |
 
 The demo id `s0qo2jrloryv` comes from `DEMO_TENANT_ID` in `.env`. Every other tenant gets a random
 12-character id when it is onboarded. Company names never appear in URLs, and an unknown id shows the same
@@ -42,13 +42,27 @@ alert open).
 
 ## Tenants and roles
 
-Each tenant (customer company) has its own PostgreSQL schema `t_<code>`, holding its alerts, audit trail,
-runs, targets and users. It also has its own file folder, `/files/tenants/t_<code>/`, holding logos and
-CIP data files. The `public` schema holds only the tenant list and the platform users.
+Each tenant (customer company) has its own PostgreSQL schema `t_<code>`. It holds the tenant's alerts,
+audit trail, runs, targets and users, and all of its data. There is no file storage. The `public` schema
+holds only the tenant list and the platform users.
+
+Uploaded files are read when they arrive, and their rows are written to tables. The workbook itself is not
+kept. A file that cannot be read is refused and changes nothing. Removing an upload removes its rows.
+
+| Table | Holds | Comes from |
+|---|---|---|
+| `data_files` | One row per upload: name, kind, size, row count, load statistics | every upload |
+| `cip_readings` | One row per one-minute reading (time, object, recipe, step, temperatures, flows, conductivity) | `CIP_Log*.xlsx` |
+| `reference_limits` | One row per sheet row, values as JSON | `CIP Reference Limits.xlsx` |
+| `water_consumption` | One row per day: meter reading and consumption | `Water Consumption.xlsx` |
+| `site_settings`, `cip_lines` | Plant name and texts; display names of the CIP stations | `site.json` |
+| `object_aliases` | Log equipment name to reference-workbook row | `object_aliases.json` |
+| `branding_assets` | Logo images | logo uploads |
+| `rule_sets` | The proposed temperature, flow and conductivity rules | `app/rules/proposed_tact_rules.json`, copied in when the tenant is created |
 
 The tenant is taken from the signed login token, never from the URL. Each request runs with its database
-search path set to that one tenant's schema. A token for one tenant cannot read another tenant's data,
-files or logos, even if the URL is changed. The tests in `app/tests/` check this.
+search path set to that one tenant's schema. A token for one tenant cannot read another tenant's data
+or logos, even if the URL is changed. The tests in `app/tests/` check this.
 
 | Role | Signs in at | Can |
 |---|---|---|
@@ -97,7 +111,7 @@ Set these in `.env`, then run `docker compose up -d`:
 2. **`PLATFORM_ADMIN_PASSWORD`**: the platform Tenant Admin's password. It is re-applied on every start.
 3. `POSTGRES_PASSWORD`. Also `DEMO_ADMIN_PASSWORD`, or `SEED_DEMO=0` to leave the demo tenant out.
 
-Serve it behind HTTPS (for example a load balancer or a reverse proxy in front of port 8080). Sign-in ids
+Serve it behind HTTPS (for example a load balancer or a reverse proxy in front of port 7080). Sign-in ids
 are kept out of the `Referer` header, but they are still sent in every request URL.
 
 ## Updating
@@ -108,8 +122,15 @@ docker compose up -d --build
 ```
 
 Migrations run on start: platform tables first, then each tenant schema up to the current version. Each is
-guarded by a database lock, so a restart mid-update is safe. Tenant data, users and uploads live in the
-`rinsewise-pg` and `rinsewise-files` volumes and are kept.
+guarded by a database lock, so a restart mid-update is safe. Tenant data, users, imported CIP data and logos
+all live in the `rinsewise-pg` volume and are kept.
+
+**First start after the file-store version.** Earlier versions kept uploads and logos in a
+`rinsewise-files` volume. To move them into the database, add `- rinsewise-files:/files` under the
+`rinsewise` service's `volumes` (and `rinsewise-files:` under the top-level `volumes`) for one start. Every
+file and logo the database does not have yet is imported. Then remove those two lines again. When you are
+happy, delete the old volume with `docker volume rm rinsewise_rinsewise-files`. The demo tenant needs none
+of this: it is imported again from `demo-data/`.
 
 **First start after the single-tenant version.** The old single-tenant SQLite state (the
 `rinsewise-state` volume, with its acknowledgements and targets) is not carried over. The app no longer
@@ -124,7 +145,9 @@ docker compose --profile test run --rm --build tests
 ```
 
 The tests run against a throwaway database (`rinsewise_test`) and leave app data alone. They cover:
-- **Tenant isolation:** schemas, search path, files and logos, forged or other-tenant tokens.
+- **Tenant isolation:** schemas, search path, imported data and logos, forged or other-tenant tokens.
+- **Data import:** readings, reference limits, water use and site settings loaded from the database match
+  the source workbooks exactly; bad uploads are refused; removing an upload removes its rows.
 - **Role boundaries:** platform versus tenant, Tenant Admin versus operator and viewer, last-admin
   protection, gateway tokens.
 - **URL ids:** unknown, reserved, disabled and regenerated ids.
@@ -135,11 +158,11 @@ You need Python 3.12 and a PostgreSQL 14 or later database:
 
 ```bash
 cd app && pip install -r requirements.txt
-DATABASE_URL=postgresql://user:pass@localhost:5432/rinsewise FILES_ROOT=./.files \
+DATABASE_URL=postgresql://user:pass@localhost:5432/rinsewise \
   DEMO_DATA_DIR=../demo-data JWT_SECRET=dev python scripts/platform_server.py
 ```
 
-Then open `http://localhost:8000/platform` (set `PORT` to change it).
+Then open `http://localhost:7000/platform` (set `PORT` to change it).
 
 ## What to show (5-minute walkthrough)
 

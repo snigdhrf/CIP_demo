@@ -211,7 +211,7 @@ async function showList() {
     : t.engine.state === 'error' ? `<span class="pill crit" title="${esc(t.engine.error)}">Data error</span>`
     : t.engine.state === 'starting' ? '<span class="pill warn">Starting</span>'
     : `<span class="pill good">Active · ${t.engine.mode === 'replay' ? 'replay' : 'live'}</span>`;
-  shell(`<div class="head"><div class="grow"><h1>Tenants</h1><div class="muted">${tenants.length} tenant${tenants.length === 1 ? '' : 's'}. Each has its own database schema, files, users and sign-in link.</div></div>
+  shell(`<div class="head"><div class="grow"><h1>Tenants</h1><div class="muted">${tenants.length} tenant${tenants.length === 1 ? '' : 's'}. Each has its own database schema (data, logos, users) and sign-in link.</div></div>
       <button class="btn primary" id="newBtn">+ Onboard tenant</button></div>
     <div class="card" style="padding:12px 10px">${tenants.length ? `<table><tr><th>Tenant</th><th>Sign-in link</th><th>Users</th><th>Status</th><th></th></tr>
       ${tenants.map((t) => `<tr><td><div class="tn"><div class="ic"><img data-src="${esc(t.logos.icon.url)}" alt=""></div><div><b>${esc(t.name)}</b><span class="faint" style="font-size:12px">${esc(t.schema)}</span></div></div></td>
@@ -379,9 +379,9 @@ function confirmBox(title, text, action, run) {
 function bindTenantActions(tenant) {
   const id = tenant.id;
   const renderFiles = (files) => {
-    $('files').innerHTML = files.length ? `<table class="files"><tr><th>File</th><th>Size</th><th></th></tr>${files.map((f) => `<tr><td>${esc(f.name)}</td><td class="num faint">${(f.bytes / 1024).toFixed(0)} KB</td><td style="text-align:right"><button class="btn sm danger" data-del="${esc(f.name)}">Remove</button></td></tr>`).join('')}</table>`
+    $('files').innerHTML = files.length ? `<table class="files"><tr><th>File</th><th>Rows</th><th>Size</th><th></th></tr>${files.map((f) => `<tr><td>${esc(f.name)}</td><td class="num faint">${(f.rows ?? 0).toLocaleString()}</td><td class="num faint">${(f.bytes / 1024).toFixed(0)} KB</td><td style="text-align:right"><button class="btn sm danger" data-del="${esc(f.name)}">Remove</button></td></tr>`).join('')}</table>`
       : '<div class="faint">No data files yet: the tenant runs live and waits for gateway readings.</div>';
-    $('files').querySelectorAll('[data-del]').forEach((b) => b.onclick = () => confirmBox(`Remove ${b.dataset.del}?`, 'The file is deleted from this tenant\'s storage. Reload data to apply.', 'Remove', async () => {
+    $('files').querySelectorAll('[data-del]').forEach((b) => b.onclick = () => confirmBox(`Remove ${b.dataset.del}?`, 'Its rows are deleted from this tenant\'s database. Reload data to apply.', 'Remove', async () => {
       renderFiles((await api(`/api/platform/tenants/${id}/files/${encodeURIComponent(b.dataset.del)}`, {method: 'DELETE'})).files);
     }));
   };
