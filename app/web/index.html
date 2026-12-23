@@ -8,7 +8,7 @@
 <link rel="preload" href="/static/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<script>window.__TENANT__ = /*__TENANT__*/null;</script>
+<script>window.__TENANT__ = /*__TENANT__*/null; window.__REFRESH__ = /*__REFRESH__*/15; window.__REPLAY_REFRESH__ = /*__REPLAY_REFRESH__*/1;</script>
 <script src="/static/theme.js"></script>
 <style>
 :root {
@@ -61,6 +61,10 @@ a { color: var(--brand-ink); text-decoration: none; }
 .clock-card .d { font-size: 12px; color: var(--side-mute); }
 .live-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--live); }
 .live-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live-dot); box-shadow: 0 0 0 0 rgba(115, 147, 230, .7); animation: pulse 1.8s infinite; }
+.replay-btn { width: 100%; margin-top: 12px; padding: 8px 12px; border: 0; border-radius: 9px; background: var(--brand); color: var(--on-brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.replay-btn.stop { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+.replay-btn:disabled { opacity: .55; cursor: default; }
+#replayNote { margin-top: 8px; font-size: 12px; }
 .live-pill.idle { color: var(--side-mute); } .live-pill.idle .dot { background: var(--side-mute); animation: none; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(115, 147, 230, .6); } 70% { box-shadow: 0 0 0 9px rgba(115, 147, 230, 0); } 100% { box-shadow: 0 0 0 0 rgba(115, 147, 230, 0); } }
 .side-link { color: var(--side-mute); font-size: 12.5px; padding: 0 8px; background: none; border: 0; text-align: left; cursor: pointer; }
@@ -330,6 +334,8 @@ table.t { width: 100%; border-collapse: collapse; }
         <div class="live-pill idle" id="livePill"><span class="dot"></span><span id="liveText">Connecting</span></div>
         <div class="t num" id="clockTime">--:--</div>
         <div class="d" id="clockDate">Plant time</div>
+        <button class="replay-btn" id="replayBtn" hidden></button>
+        <div class="d" id="replayNote" hidden></div>
       </div>
       <button class="side-link" id="aboutBtn">About</button>
       <div class="user-card" id="userCard"></div>
@@ -388,10 +394,10 @@ const PERIOD_TEXT = {'24h': 'in the last 24 hours', '7d': 'in the last 7 days', 
 const ACT = ['Pre Rinse', 'Caustic', 'Mid Rinse', 'Acid', 'Final Rinse', 'Final Drain'];
 const ACT_LABEL = {'Pre Rinse': 'Pre-rinse', 'Caustic': 'Caustic wash', 'Mid Rinse': 'Mid rinse', 'Acid': 'Acid wash', 'Final Rinse': 'Final rinse', 'Final Drain': 'Final drain'};
 const LINE_COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
-const EVENT_LABEL = {alert_raised: 'Alert raised', acknowledged: 'Acknowledged', service_started: 'Monitoring started', replay_restarted: 'Demo replay restarted', target_changed: 'Water target changed', notification_sent: 'Notification sent', notification_failed: 'Notification failed'};
+const EVENT_LABEL = {alert_raised: 'Alert raised', acknowledged: 'Acknowledged', service_started: 'Monitoring started', replay_restarted: 'Demo replay restarted', replay_started: 'Replay started', replay_stopped: 'Replay stopped', target_changed: 'Water target changed', notification_sent: 'Notification sent', notification_failed: 'Notification failed'};
 
 /* =====================================================================  state & utils */
-const S = {site: null, status: null, page: 'overview', period: localStorage.getItem('rw-period') || '7d', cache: {}, seen: null, filters: {alerts: {line: '', state: 'open', q: ''}, runs: {line: '', status: ''}, audit: {event: ''}}};
+const S = {site: null, status: null, page: 'overview', period: localStorage.getItem('rw-period') || '7d', cache: {}, filters: {alerts: {line: '', state: 'open', q: ''}, runs: {line: '', status: ''}, audit: {event: ''}}};
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 /* The tenant comes from the signed login token; the URL id only picks the sign-in page and the stored session. */
@@ -590,7 +596,7 @@ function renderPeriod() {
   const hide = ['audit', 'users'].includes(S.page);
   $('periodSeg').style.visibility = hide ? 'hidden' : 'visible';
   $('periodSeg').innerHTML = PERIODS.map(([k, l]) => `<button data-p="${k}" class="${S.period === k ? 'on' : ''}">${l}</button>`).join('');
-  $('periodSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { S.period = b.dataset.p; localStorage.setItem('rw-period', S.period); renderPeriod(); render(true); });
+  $('periodSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { S.period = b.dataset.p; localStorage.setItem('rw-period', S.period); renderPeriod(); render(true); schedule(); });
 }
 function renderClock() {
   const st = S.status; if (!st) return;
@@ -598,9 +604,26 @@ function renderClock() {
   const live = st.state === 'live';
   pill.className = 'live-pill' + (live ? '' : ' idle');
   $('liveText').textContent = st.mode === 'live' ? (live ? 'Live feed' : st.state === 'stale' ? 'Feed stale' : 'Waiting for data') :
-    live ? `Live replay · ${st.speed}×` : st.state === 'warming_up' ? 'Loading history…' : st.state === 'finished' ? 'Replay finished' : st.state;
+    live ? `Live replay · ${st.speed}×` : st.state === 'warming_up' ? 'Loading history…' : st.state === 'paused' ? 'Replay stopped' : st.state === 'finished' ? 'Replay finished' : st.state;
+  renderReplay();
   if (st.clock) { $('clockTime').textContent = fmtTime(st.clock); $('clockDate').textContent = dt(st.clock).toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}); }
 }
+/* The replay only runs while someone wants to see it: started and stopped here, or stopped by its time limit. */
+function renderReplay() {
+  const st = S.status, btn = $('replayBtn'), note = $('replayNote');
+  const known = ['live', 'paused', 'finished'].includes(st.state);
+  btn.hidden = !(st.mode === 'replay' && known && can.write());
+  btn.className = 'replay-btn' + (st.playing ? ' stop' : '');
+  btn.textContent = st.playing ? 'Stop replay' : st.state === 'finished' ? 'Replay again' : 'Start replay';
+  note.hidden = st.mode !== 'replay' || !st.playing || st.stopsInSeconds == null;
+  note.textContent = note.hidden ? '' : `Stops by itself in ${Math.max(1, Math.ceil(st.stopsInSeconds / 60))} min`;
+}
+$('replayBtn').onclick = async () => {
+  const btn = $('replayBtn'); btn.disabled = true;
+  try { applyStatus(await postJSON('/api/replay', {action: S.status.playing ? 'stop' : 'start'})); }
+  catch (e) { toast('Replay', e.message, 'crit'); }
+  btn.disabled = false; schedule();
+};
 function setHeader() {
   const p = PAGES.find((x) => x.id === S.page);
   $('pageTitle').textContent = p.label; $('pageSub').textContent = S.site?.plant || '';
@@ -613,32 +636,36 @@ function route() {
   const alertMatch = /alert=([^&]+)/.exec(h);
   const page = (/^#\/(\w+)/.exec(h) || [])[1];
   S.page = PAGES.some((p) => p.id === page) ? page : (S.page || 'overview');
-  renderNav(); renderPeriod(); setHeader(); render(true);
+  renderNav(); renderPeriod(); setHeader(); render(true); schedule();
   if (alertMatch) openAlert(decodeURIComponent(alertMatch[1]));
 }
 addEventListener('hashchange', route);
-let renderToken = 0;
-async function render(fresh) {
+let renderToken = 0, polling = false;   // polling: the redraw under way was started by the timer, not by the user
+async function render(fresh, byTimer = false) {
   const token = ++renderToken;
+  polling = byTimer;
   const el = $('content');
   if (fresh) el.innerHTML = '<div class="loading"><div><div class="spinner"></div>Loading…</div></div>';
   try {
     const fn = {overview: pageOverview, floor: pageFloor, alerts: pageAlerts, water: pageWater, runs: pageRuns, audit: pageAudit, users: pageUsers}[S.page];
     const html = await fn(token);
+    if (token === renderToken && PAGE_HAS_STATUS()) S.shown = fingerprint(S.status);
     if (token !== renderToken || html == null) return;
     if (typeof html === 'string') el.innerHTML = html;
   } catch (e) {
+    if (token === renderToken) { $('liveText').textContent = 'Offline'; $('livePill').className = 'live-pill idle'; }
     if (token === renderToken) el.innerHTML = `<div class="card"><b>Could not load this page.</b><div class="muted">${esc(e.message)}</div></div>`;
   }
 }
 
 /* =====================================================================  overview */
 async function pageOverview(token) {
-  const [L, O] = await Promise.all([api(`/api/lines?${rangeQuery()}&days=14`), api(`/api/overview?${rangeQuery()}`)]);
+  const L = await api(`/api/lines?${rangeQuery()}&days=14`);
   if (token !== renderToken) return null;
+  applyStatus(L.status);
   S.cache.lineCodes = L.lines.map((l) => l.line);
   const p = L.plant, comp = pct(p.withinLimits, p.monitoredRuns);
-  const running = O.objects.filter((o) => o.running);
+  const running = L.lines.flatMap((l) => l.running);
   const days = L.history.days;
   const sum = (key) => days.map((_, i) => L.lines.reduce((s, l) => s + (L.history.lines[l.line]?.[key]?.[i] || 0), 0));
   const within = sum('withinLimits'), over = sum('overLimit'), overrun = sum('overrunMinutes');
@@ -691,7 +718,7 @@ async function pageOverview(token) {
 function nowItem(o) {
   const order = ACT.slice(0, 5); const cur = ACT.indexOf(o.activity);
   return `<div class="now-item" data-obj="${esc(o.objectId)}" data-l="${esc(o.line)}">
-    <div class="n">${kindIcon(o.code)}<span>${esc(o.name || o.code)}</span></div><div class="l">${esc(lineName(o.line))} · started ${fmtTime(o.runStartedAt)}</div>
+    <div class="n">${kindIcon(o.code)}<span>${esc(o.name || o.code)}</span></div><div class="l">${esc(lineName(o.line))} · started ${fmtTime(o.startedAt)}</div>
     <div class="phases">${order.map((a, i) => `<i class="${i < cur ? 'done' : i === cur ? 'cur' : ''}" title="${ACT_LABEL[a]}"></i>`).join('')}</div>
     <div class="phase-label">${esc(ACT_LABEL[o.activity] || o.activity || 'Starting')}${o.step ? ` · ${esc(o.step)}` : ''}</div></div>`;
 }
@@ -727,6 +754,7 @@ async function openDay(date) {
 async function pageFloor(token) {
   const O = await api(`/api/overview?${rangeQuery()}`);
   if (token !== renderToken) return null;
+  applyStatus(O.status);
   S.cache.lineCodes = O.lines;
   const sel = S.filters.floorLine || '';
   const lines = O.lines.filter((l) => !sel || l === sel);
@@ -750,6 +778,7 @@ async function pageFloor(token) {
 async function pageAlerts(token) {
   const O = await api(`/api/overview?${rangeQuery()}`);
   if (token !== renderToken) return null;
+  applyStatus(O.status);
   S.cache.lineCodes = O.lines;
   const f = S.filters.alerts;
   let list = O.objects.flatMap((o) => o.alerts.filter((a) => !a.proposed).map((a) => ({...a, code: o.code, name: o.name})));
@@ -829,7 +858,7 @@ async function openAlert(id) {
   if (btn) btn.onclick = async () => {
     const note = $('ackNote').value.trim();
     btn.disabled = true;
-    try { await postJSON(`/api/alerts/${encodeURIComponent(id)}/acknowledge`, {note: note || null}); toast('Acknowledged', `${ACT_LABEL[a.phase]} on ${a.name}`, 'good'); openAlert(id); refreshBadge(); render(); }
+    try { await postJSON(`/api/alerts/${encodeURIComponent(id)}/acknowledge`, {note: note || null}); toast('Acknowledged', `${ACT_LABEL[a.phase]} on ${a.name}`, 'good'); openAlert(id); if (PAGE_HAS_STATUS()) render(false); else refreshStatus(); schedule(); }
     catch (e) { $('ackErr').textContent = e.message; btn.disabled = false; }
   };
 }
@@ -856,6 +885,7 @@ async function openEquipment(objectId, line) {
 async function pageWater(token) {
   const L = await api(`/api/lines?${rangeQuery()}&days=${S.period === 'all' ? 60 : S.period === '30d' ? 30 : 14}`);
   if (token !== renderToken) return null;
+  applyStatus(L.status);
   S.cache.lineCodes = L.lines.map((l) => l.line);
   const p = L.plant, days = L.history.days, t = L.targets || {};
   const cons = p.consumption || {};
@@ -912,6 +942,7 @@ async function pageRuns(token) {
   const f = S.filters.runs;
   const R = await api(`/api/runs?${rangeQuery()}&limit=300&summary=0${f.line ? '&line=' + encodeURIComponent(f.line) : ''}`);
   if (token !== renderToken) return null;
+  applyStatus(R.status);
   if (!S.cache.lineCodes) S.cache.lineCodes = [...new Set(R.runs.map((r) => r.line))].sort();
   let runs = R.runs.filter((r) => !f.status || r.status === f.status);
   const ok = R.runs.filter((r) => r.status === 'OK').length, al = R.runs.filter((r) => r.status === 'ALERT').length;
@@ -996,33 +1027,50 @@ function showIntro() {
 $('aboutBtn').onclick = showIntro;
 
 /* =====================================================================  polling */
+/* One request per refresh. The figures of the open page carry the clock, the open-alert count and the newest alerts
+   (reply field "status"), so nothing else is asked for. Only /api/status is called when the page's own figures cannot
+   have changed or must not be redrawn: audit trail and users pages, a stopped replay, a dialog or field in use.
+   Nothing is requested while the browser tab is hidden. Intervals, set in docker-compose: UI_REFRESH_SECONDS, and
+   REPLAY_REFRESH_SECONDS while the replay plays. */
+const REFRESH_MS = Math.max(1, Number(window.__REFRESH__) || 15) * 1000;
+const REPLAY_MS = Math.max(1, Number(window.__REPLAY_REFRESH__) || 1) * 1000;
+const LOADING_MS = Math.min(REFRESH_MS, 3000);   // while history loads (a few seconds after a start)
+const PAGE_HAS_STATUS = () => !['audit', 'users'].includes(S.page);
+const idleReplay = (st) => st?.mode === 'replay' && ['paused', 'finished'].includes(st.state);
+const fingerprint = (st) => st && [st.instance, st.state, st.clock, st.unacknowledgedAlerts].join('|');
+function applyStatus(st) {
+  if (!st) return;
+  const before = S.status;
+  S.status = {...before, ...st};
+  if (st.unacknowledgedAlerts != null) { S.cache.unack = st.unacknowledgedAlerts; renderNav(); }
+  renderClock();
+  if (before?.clock && before.state === 'live' && before.instance === st.instance)   // raised since the last refresh
+    (st.recentAlerts || []).filter((a) => dt(a.raisedAt) > dt(before.clock)).forEach((a) => toast('New alert · ' + lineName(a.line), `${ACT_LABEL[a.phase] || a.phase} over limit on ${a.name}`, 'crit', () => openAlert(a.id)));
+}
 async function refreshStatus() {
-  try { S.status = await api('/api/status'); renderClock(); } catch (e) { $('liveText').textContent = 'Offline'; $('livePill').className = 'live-pill idle'; }
+  try { applyStatus(await api(`/api/status?${rangeQuery()}`)); } catch (e) { $('liveText').textContent = 'Offline'; $('livePill').className = 'live-pill idle'; }
 }
-async function refreshBadge() {
-  try {
-    const O = await api('/api/overview?period=24h');
-    S.cache.lineCodes = S.cache.lineCodes || O.lines;
-    const alerts = O.objects.flatMap((o) => o.alerts.filter((a) => !a.proposed).map((a) => ({...a, name: o.name})));
-    const L = await api(`/api/overview?${rangeQuery()}`);
-    S.cache.unack = L.summary.unacknowledgedAlerts;
-    renderNav();
-    if (S.seen && S.status?.state === 'live') {
-      alerts.filter((a) => !S.seen.has(a.id)).slice(0, 3).forEach((a) => toast('New alert · ' + lineName(a.line), `${ACT_LABEL[a.phase] || a.phase} over limit on ${a.name}`, 'crit', () => openAlert(a.id)));
-    }
-    S.seen = new Set(alerts.map((a) => a.id));
-  } catch (e) { /* keep the last badge */ }
-}
-let tick = 0;
-setInterval(async () => {
-  if (!S.me) return;   // nothing to poll on the sign-in page
+/* A redraw replaces the page's elements. One that lands between press and release would swallow the click, and one
+   under a chart tooltip would make it flicker: those wait for the next refresh. */
+let pressed = false;
+addEventListener('pointerdown', () => { pressed = true; if (polling) renderToken++; }, true);
+['pointerup', 'pointercancel', 'dragend', 'blur'].forEach((n) => addEventListener(n, () => { pressed = false; }, true));
+async function refresh() {
+  const el = document.activeElement;
+  const busy = pressed || $('content').querySelector('.chart:hover') || $('modal').classList.contains('on') || (el && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && $('content').contains(el));
+  if (PAGE_HAS_STATUS() && !busy && !idleReplay(S.status)) return render(false, true);
   await refreshStatus();
-  if (++tick % 3 === 0) {
-    await refreshBadge();
-    const busy = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && $('content').contains(document.activeElement);
-    if (!busy && !['audit', 'users'].includes(S.page) && document.visibilityState === 'visible' && !$('modal').classList.contains('on')) render(false);
-  }
-}, 2500);
+  if (PAGE_HAS_STATUS() && !busy && fingerprint(S.status) !== S.shown) await render(false, true);
+}
+let timer = null;
+function schedule(ms) {
+  clearTimeout(timer);
+  if (!S.me || document.hidden) return;
+  const st = S.status, loading = ['starting', 'warming_up'].includes(st?.state);
+  const every = loading ? LOADING_MS : st?.mode === 'replay' && st.playing ? REPLAY_MS : REFRESH_MS;
+  timer = setTimeout(async () => { try { await refresh(); } finally { schedule(); } }, ms ?? every);
+}
+document.addEventListener('visibilitychange', () => schedule(document.hidden ? undefined : 0));
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => S.redraw && $('content').querySelector('.chart') && render(false), 150); });
 
 /* =====================================================================  boot */
@@ -1170,10 +1218,10 @@ function confirmDialog(title, text, action, run) {
   $('printBtn').onclick = () => { $('printMeta').textContent = `${TENANT.name} · ${new Date().toLocaleString('en-GB')}`; window.print(); };
   try { S.site = await api('/api/site'); } catch (e) { S.site = {product: TENANT.name, tagline: '', plant: '', lines: {}}; }
   $('plantName').textContent = S.site.plant; $('plantSub').textContent = S.site.location || '';
-  await refreshStatus();
+  if (S.period === '30d') await refreshStatus();   // its dates are counted from the plant clock
   if (!location.hash) history.replaceState(null, '', BASE + '#/overview');
   route();
-  refreshBadge();
+  if (!PAGE_HAS_STATUS()) refreshStatus();
   if (!localStorage.getItem('rw-intro:' + TENANT.urlId)) setTimeout(showIntro, 500);
 })();
 </script>

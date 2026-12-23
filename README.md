@@ -31,8 +31,20 @@ The demo id `s0qo2jrloryv` comes from `DEMO_TENANT_ID` in `.env`. Every other te
 generic "not found" page as a wrong one. Stop with `docker compose down`; add `-v` to wipe all tenants,
 users and uploads.
 
-The replay starts two plant days before the end of the data. It plays at 60× speed (one plant day takes
-24 minutes) and loops. The data is shifted so it always ends today, so the demo never looks stale.
+On start the app loads the plant's history, up to two plant days before the end of the data, and then waits.
+Press **Start replay** in the sidebar (Tenant Admin or operator) to play the rest at 60× speed (one plant day takes
+24 minutes), and **Stop replay** to pause it. A replay that nobody stops pauses by itself after 10 minutes; starting
+it again continues where it was. After the last reading the button reads **Replay again** and starts over. While it
+waits, the replay uses no CPU. The data is shifted so it always ends today, so the demo never looks stale.
+
+| Setting in `.env` | Default | Meaning |
+|---|---|---|
+| `UI_REFRESH_SECONDS` | 15 | How often an open page asks for new figures, in seconds. Hidden browser tabs ask for nothing. |
+| `REPLAY_REFRESH_SECONDS` | 1 | The same, while a replay is playing. |
+| `REPLAY_MAX_MINUTES` | 10 | A started replay stops by itself after this long. 0 = no limit. |
+| `REPLAY_AUTOSTART` | 0 | 1 = the replay starts with the app and loops for ever (no time limit). |
+
+Run `docker compose up -d` after changing them.
 
 The demo opens with most of its history already reviewed. Every alert older than a week is acknowledged,
 along with the oldest 70% of the last week, so Alerts shows only the newest 30% plus whatever the replay
@@ -46,8 +58,9 @@ Each tenant (customer company) has its own PostgreSQL schema `t_<code>`. It hold
 audit trail, runs, targets and users, and all of its data. There is no file storage. The `public` schema
 holds only the tenant list and the platform users.
 
-Uploaded files are read when they arrive, and their rows are written to tables. The workbook itself is not
-kept. A file that cannot be read is refused and changes nothing. Removing an upload removes its rows.
+Uploaded files are read once, when they arrive, and their rows are written to tables. Restarts and replays read
+the tables, never the workbooks, and the replay streams its readings from the database a few hours at a time. The
+database lives in the `rinsewise-pg` Docker volume. The workbook itself is not kept. A file that cannot be read is refused and changes nothing. Removing an upload removes its rows.
 
 | Table | Holds | Comes from |
 |---|---|---|
@@ -176,7 +189,7 @@ Then open `http://localhost:7000/platform` (set `PORT` to change it).
    daily target and it appears on the charts.
 5. **Audit trail.** Every alert, review and target change, exportable as a CSV.
 
-New alerts pop up as toasts while the replay runs.
+Press **Start replay** first: new alerts pop up as toasts while the replay runs.
 
 ## Personalise a demo for a prospect
 

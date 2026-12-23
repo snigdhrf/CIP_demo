@@ -6,7 +6,10 @@ single-site demo); a tenant without logs runs in live mode and takes readings fr
 an empty reference: every asset shows as not monitored until the workbook is uploaded and the engine reloaded
 from the platform console.
 
-Engines start in background threads (the demo's workbooks take a few seconds to load); until one is ready the
+Replay readings are streamed from PostgreSQL, never held in memory as a whole. By default a replaying engine loads
+the history once and then waits for the Start replay button (REPLAY_AUTOSTART=1 plays and loops from the start).
+
+Engines start in background threads; until one is ready the
 API answers 503 with ``{"starting": true}`` and the page retries.
 """
 from __future__ import annotations
@@ -55,6 +58,10 @@ class Engines:
         self.lock = threading.Lock()
         self.speed = float(_env('CIP_SPEED', '60'))
         self.start = _env('CIP_START')
+        # 0 (default): the replay waits for the Start replay button. 1: it plays on start and loops.
+        self.autostart = _env('REPLAY_AUTOSTART', '0').lower() not in ('0', 'false', 'no', 'off')
+        # A replay started with the button pauses itself after this many minutes (0 = plays to the end).
+        self.max_minutes = 0.0 if self.autostart else float(_env('REPLAY_MAX_MINUTES', '10'))
         self.stale_after = float(_env('CIP_STALE_AFTER_SECONDS', '180'))
 
     def build(self, tenant: Tenant) -> ReplayService:
@@ -64,8 +71,9 @@ class Engines:
         store = PgStore(self.db, tenant.schema)
         # Teams / email settings from the environment belong to the pre-onboarded demo tenant only.
         notifier = Notifier.from_env(store=store) if tenant.seeded else Notifier(store=store)
-        service = ReplayService(settings, speed=self.speed, loop=True, mode=mode, store=store, ingest_token=None,
-                                notifier=notifier, stale_after_seconds=self.stale_after, source=source)
+        service = ReplayService(settings, speed=self.speed, loop=self.autostart, mode=mode, store=store, ingest_token=None,
+                                notifier=notifier, stale_after_seconds=self.stale_after, source=source,
+                                autoplay=self.autostart, max_play_minutes=self.max_minutes)
         service.site = {**service.site, 'product': tenant.name}
         if mode == 'replay':
             service.start_at = pd.Timestamp(self.start) if self.start else service.data_end - pd.Timedelta(days=2)

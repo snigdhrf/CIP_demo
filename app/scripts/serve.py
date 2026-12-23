@@ -114,7 +114,7 @@ def main() -> None:
     shown_host = '127.0.0.1' if args.host in ('0.0.0.0', '', '::') else args.host
     url = f'http://{shown_host}:{args.port}/'
     if args.mode == 'replay':
-        print(f'Replaying {len(service.readings):,} readings; fast-forward to {service.start_at:%d %b %Y %H:%M}, '
+        print(f'Replaying {len(service.feed):,} readings; fast-forward to {service.start_at:%d %b %Y %H:%M}, '
               f'then {args.speed:g}x real time.')
     else:
         print(f'Live mode: waiting for readings on POST {url}api/readings'

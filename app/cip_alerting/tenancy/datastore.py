@@ -29,15 +29,18 @@ import math
 import os
 import re
 import secrets
+import sys
 from datetime import date, datetime, time
 from pathlib import Path
 
 import pandas as pd
+import psycopg
 from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 
 from ..api import site_from_dict
-from ..loader import NUMERIC_COLUMNS, combine_logs, read_log
+from ..loader import NUMERIC_COLUMNS, read_log
+from ..models import NUMERIC_FIELDS, Reading
 from ..proposed_rules import load_rule_set
 from ..thresholds import (PROCESS_SHEET, SUMMARY_SHEET, WATER_CLEAR_SHEET, read_reference_sheets,
                           reference_from_frames)
@@ -326,6 +329,99 @@ class DataStore:
         return TenantSource(self.db, schema, settings)
 
 
+class DbFeed:
+    """The replay's readings, streamed from ``cip_readings`` a few hours at a time (see simulator.ListFeed).
+
+    Only one window is in memory at once, and every window is its own short transaction, so a replay that plays (or
+    is paused) for hours holds no connection or snapshot. The uploads present when the engine started are replayed;
+    later uploads join on the next reload, as before. If PostgreSQL is briefly unavailable the stream waits."""
+
+    WINDOW = pd.Timedelta(hours=6)
+    RETRY_SECONDS = 5.0
+    COLUMNS = ('read_at', 'line', 'object', 'recipe', 'activity', 'step', *READING_COLUMNS.values(), 'source_file',
+               'excel_row')
+    # The order a replay of the files has: time, line, object, then workbook row. "C" = plain code-point order.
+    ORDER = 'read_at, line COLLATE "C", object COLLATE "C", source_file COLLATE "C", excel_row'
+
+    def __init__(self, db: Database, schema: str, settings):
+        self.db, self.schema = db, schema
+        self.skipped: list[dict] = []   # unreadable uploads are refused on arrival
+        self.shift_days = 0
+        with db.tenant_tx(schema) as conn:
+            self.files = [r['name'] for r in conn.execute("SELECT name FROM data_files WHERE kind = 'cip_log'")]
+            span = conn.execute('SELECT min(read_at) AS first, max(read_at) AS last, count(*) AS n FROM cip_readings '
+                                'WHERE source_file = ANY(%s)', (self.files,)).fetchone()
+            self.objects = {(r['line'], r['object']) for r in conn.execute(
+                'SELECT DISTINCT line, object FROM cip_readings WHERE object IS NOT NULL AND source_file = ANY(%s)',
+                (self.files,))}
+        self.count = span['n']
+        if not self.count:
+            raise FileNotFoundError('No CIP readings imported for this tenant')
+        first, self._last = pd.Timestamp(span['first']), pd.Timestamp(span['last'])
+        if settings.align_to_today:   # whole days, so weekdays and times of day keep their pattern
+            self.shift_days = (pd.Timestamp.now().normalize() - self._last.normalize()).days
+        self.shift = pd.Timedelta(days=self.shift_days)
+        self.start, self.end = first + self.shift, self._last + self.shift
+
+    def __len__(self) -> int:
+        return self.count
+
+    def _reading(self, row: tuple) -> Reading:
+        read_at, line, obj, recipe, activity, step, *numbers, source_file, excel_row = row
+        # The same few names repeat on every row: intern them so open cycles share one copy.
+        texts = (None if t is None else sys.intern(t) for t in (line, obj, recipe, activity, step))
+        values = {NUMERIC_FIELDS[col]: math.nan if value is None else value
+                  for col, value in zip(READING_COLUMNS, numbers)}
+        return Reading(pd.Timestamp(read_at) + self.shift, *texts, **values, source_file=sys.intern(source_file),
+                       excel_row=excel_row)
+
+    def _select(self, where: str, args: tuple) -> list[Reading]:
+        with self.db.tenant_tx(self.schema) as conn:
+            cur = conn.cursor(row_factory=tuple_row)
+            cur.execute(f'SELECT {", ".join(self.COLUMNS)} FROM cip_readings '
+                        f'WHERE source_file = ANY(%s) AND {where} ORDER BY {self.ORDER}', (self.files, *args))
+            rows = cur.fetchall()
+        return [self._reading(row) for row in rows]
+
+    def _next_time(self, after) -> pd.Timestamp | None:
+        """Time of the first reading at or after ``after``: jumps over gaps in the logs."""
+        with self.db.tenant_tx(self.schema) as conn:
+            row = conn.execute('SELECT read_at FROM cip_readings WHERE read_at >= %s AND source_file = ANY(%s) '
+                               'ORDER BY read_at LIMIT 1', (after, self.files)).fetchone()
+        return None if row is None else pd.Timestamp(row['read_at'])
+
+    def _retry(self, query, stop):
+        while True:
+            try:
+                return query()
+            except psycopg.OperationalError as exc:   # database restarting, or no free connection
+                logger.warning('%s: replay waits for the database (%s)', self.schema, str(exc).strip() or exc)
+                if stop is None:
+                    raise
+                if stop.wait(self.RETRY_SECONDS):
+                    return None
+
+    def stream(self, stop=None):
+        """Every reading in replay order. ``stop`` (a threading.Event) ends the wait for a missing database."""
+        at = self.start - self.shift
+        while True:
+            at = self._retry(lambda: self._next_time(at.to_pydatetime()), stop)
+            if at is None or at > self._last:
+                return
+            until = at + self.WINDOW
+            window = self._retry(lambda: self._select('read_at >= %s AND read_at < %s',
+                                                      (at.to_pydatetime(), until.to_pydatetime())), stop)
+            if window is None:
+                return
+            yield from window
+            at = until
+
+    def load_cycle(self, line: str, obj: str, start: pd.Timestamp, end: pd.Timestamp) -> list[Reading]:
+        """The readings of one closed cleaning cycle (for the alert view)."""
+        return self._select('line = %s AND object = %s AND read_at >= %s AND read_at <= %s',
+                            (line, obj, (start - self.shift).to_pydatetime(), (end - self.shift).to_pydatetime()))
+
+
 class TenantSource:
     """The replay engine's data, read from one tenant's tables (same methods as api.FileSource)."""
 
@@ -364,25 +460,8 @@ class TenantSource:
         return reference_from_frames(frames[SUMMARY_SHEET], frames[PROCESS_SHEET], frames.get(WATER_CLEAR_SHEET),
                                      aliases)
 
-    def logs(self) -> tuple[pd.DataFrame, pd.DataFrame]:
-        with self._tx() as conn:
-            stats = [r['details'].get('loadStats', {}) for r in conn.execute(
-                "SELECT details FROM data_files WHERE kind = 'cip_log' ORDER BY name")]
-            cur = conn.cursor(row_factory=tuple_row)
-            cur.execute('SELECT read_at, object, recipe, activity, step, '
-                        + ', '.join(READING_COLUMNS.values()) + ', line, source_file, excel_row '
-                        'FROM cip_readings ORDER BY source_file, excel_row')
-            rows = cur.fetchall()
-        if not rows:
-            raise FileNotFoundError('No CIP readings imported for this tenant')
-        logs = pd.DataFrame(rows, columns=['Date Time', 'Object', 'Recipe', 'Activity', 'Step', *READING_COLUMNS,
-                                           'Line', 'Source File', 'Excel Row'])
-        logs['Date Time'] = pd.to_datetime(logs['Date Time'])
-        for col in READING_COLUMNS:
-            logs[col] = pd.to_numeric(logs[col], errors='coerce')
-        frames = [frame for _, frame in logs.groupby('Source File', sort=True)]
-        report = pd.DataFrame([{**s, 'Read Error': None} for s in stats])
-        return combine_logs(frames), report
+    def feed(self) -> 'DbFeed':
+        return DbFeed(self.db, self.schema, self.settings)
 
     def water(self) -> WaterConsumption | None:
         with self._tx() as conn:

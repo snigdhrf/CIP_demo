@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -56,6 +57,9 @@ class CycleState:
     proposed: ProposedTracker | None = None   # proposed T/A/C rules (monitored objects only)
     drained_litres: float = 0.0   # water drained during Empty Tank steps (drainage.py)
     drained_by_activity: Counter = field(default_factory=Counter)
+    # Set when the cycle closes and its readings can be loaded again from the database (LiveMonitor.load_readings):
+    # ``readings`` is then empty and this is the summary computed while they were still there.
+    closed_summary: dict | None = None
 
     @property
     def has_reference(self) -> bool:
@@ -66,11 +70,10 @@ class CycleState:
         span = self.counter_range.get(activity)
         return NAN if span is None else (span[1] - span[0]) / 60
 
-    def activity_readings(self, activity: str) -> list[Reading]:
-        return [r for r in self.readings if r.activity == activity]
-
     def summary(self, tolerance: float) -> dict:
         """One row in the same shape as the batch ``cycle_results``."""
+        if self.closed_summary is not None:
+            return self.closed_summary
         row = {'Line': self.line, 'Object': self.object, 'Reference Object': self.reference_object,
                'Object Key': self.object_key, 'Cycle Number': self.cycle_number,
                'Cycle Start': self.start, 'Cycle End': self.end or self.last_seen,
@@ -110,7 +113,11 @@ class ObjectState:
 
 class LiveMonitor:
     def __init__(self, reference: Reference, settings: Settings | None = None, keep_closed_cycles: int | None = None,
-                 rule_set: RuleSet | None = None):
+                 rule_set: RuleSet | None = None,
+                 load_readings: Callable[[str, str, pd.Timestamp, pd.Timestamp], list[Reading]] | None = None):
+        """``load_readings(line, object, start, end)`` reads a closed cycle's readings back from storage. With it,
+        closed cycles do not keep their readings in memory; without it (files, live mode) they do."""
+        self.load_readings = load_readings
         self.reference = reference
         self.settings = settings or Settings()
         # Proposed T/A/C rules: 'show' feeds the debug panel only; 'alert' also raises alerts.
@@ -345,6 +352,8 @@ class LiveMonitor:
         self.closed_cycles.append(row)
         if self.keep_closed_cycles is not None:
             del self.closed_cycles[:-self.keep_closed_cycles]
+        if self.load_readings is not None:
+            cycle.closed_summary, cycle.readings = row, []
         obj.last_closed = cycle
         obj.current = None
         return [Event(CYCLE_CLOSED, cycle.end, cycle.line, cycle.object, cycle.cycle_number,
@@ -365,13 +374,19 @@ class LiveMonitor:
                 return cycle
         return None
 
+    def readings_of(self, cycle: CycleState) -> list[Reading]:
+        """The cycle's readings, from memory or (closed cycles, when there is a loader) from storage."""
+        if cycle.closed_summary is None or self.load_readings is None:
+            return cycle.readings
+        return self.load_readings(cycle.line, cycle.object, cycle.start, cycle.last_seen)
+
     def trend(self, alert_id: str, column: str) -> list[tuple[pd.Timestamp, float]]:
         """Values of one signal during the alert's activity (for the panel's trend lines)."""
         alert = self.alerts[alert_id]
         cycle = self.cycle_for(alert)
         if cycle is None:
             return []
-        return [(r.timestamp, r.value(column)) for r in cycle.activity_readings(alert.phase)]
+        return [(r.timestamp, r.value(column)) for r in self.readings_of(cycle) if r.activity == alert.phase]
 
     def runs_in_progress(self, line: str | None = None) -> int:
         if self.clock is None:

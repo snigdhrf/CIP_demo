@@ -12,7 +12,10 @@ acknowledgements survive a restart and a looped replay. The HTTP handler reads t
 Endpoints
 ---------
 GET  /                                 the overview page (web/index.html)
-GET  /api/status                       mode, state and clock (live mode: last-reading age)
+GET  /api/status?period=7d             mode, state and clock (live mode: last-reading age), plus the open-alert count
+                                       of the period and the newest alerts. The overview, lines and runs replies
+                                       carry the same object as "status", so a page needs one request per refresh.
+POST /api/replay                       body {"action": "start" | "stop"}: play or pause the demo replay
 GET  /api/site                         branding and display names (<data dir>/site.json)
 GET  /healthz                          liveness probe for container health checks ({"ok": true})
 GET  /api/overview?period=24h&line=X   summary band and table rows (period: 24h, 7d, all; anything else is 400)
@@ -44,6 +47,7 @@ Unexpected errors return 500 JSON and are logged; a request body that stalls for
 """
 from __future__ import annotations
 
+import heapq
 import hmac
 import json
 import logging
@@ -71,7 +75,7 @@ from .notify import Notifier
 from .rules import FLOW_THRESHOLDS, TACT_PARAMETERS, duration_limit, is_flow_below_reference
 from .proposed_rules import RuleSet
 from .loader import load_logs
-from .simulator import pings, prepare_readings
+from .simulator import ListFeed, pings, prepare_readings
 from .store import MEMORY, Store
 from .thresholds import DURATION_THRESHOLDS, FLOWS, load_reference
 from .water import WaterConsumption, load_water_consumption
@@ -155,6 +159,13 @@ class FileSource:
     def logs(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         return load_logs(self.settings.log_files)
 
+    def feed(self) -> ListFeed:
+        readings, report = prepare_readings(*self.logs(), self.settings)
+        # Log files that could not be read (e.g. a truncated download); shown on the page as a data warning.
+        skipped = [{'file': row['Source File'], 'error': row['Read Error']}
+                   for row in report.to_dict('records') if row.get('Read Error')]
+        return ListFeed(readings, int(report.attrs.get('shiftDays', 0)), skipped)
+
     def water(self) -> WaterConsumption | None:
         return load_water_consumption(self.settings.water_consumption_file, self.settings.water_unit)
 
@@ -205,6 +216,11 @@ class ReplayService:
     ``mode='replay'``: replays the log files as 60-second pings. Readings before ``start_at`` are processed
     without waiting (warm-up), then the clock runs at ``speed`` x real time (60 = one simulated minute per second).
 
+    ``autoplay=False``: the replay loads the history up to ``start_at`` once and then waits, using no CPU, until
+    ``start_replay()`` (POST /api/replay). ``stop_replay()`` pauses it where it is; after the last reading it waits
+    again, and starting it then plays from the beginning. ``max_play_minutes`` pauses a replay that nobody stopped
+    after that many real minutes (0 = no limit).
+
     ``mode='live'``: nothing is replayed; ``ingest()`` takes readings pushed by gateways (POST /api/readings).
     A background tick closes cycles of objects that went silent, using the wall-clock time since the last reading.
 
@@ -215,7 +231,8 @@ class ReplayService:
                  start_at: pd.Timestamp | None = None, max_wait_seconds: float = 5.0, loop: bool = False,
                  *, mode: str = 'replay', store: Store | None = None, ingest_token: str | None = None,
                  stale_after_seconds: float = STALE_AFTER_SECONDS, tick_seconds: float = 15.0,
-                 notifier: Notifier | None = None, source=None):
+                 notifier: Notifier | None = None, source=None, autoplay: bool = True,
+                 max_play_minutes: float = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, not {mode!r}')
         self.settings = settings or Settings()
@@ -223,13 +240,12 @@ class ReplayService:
         self.lock = threading.RLock()
         self.store = store if store is not None else Store(MEMORY)
         source = source if source is not None else FileSource(self.settings)
-        self.monitor = LiveMonitor(source.reference(), self.settings, rule_set=source.rule_set())
-        self.readings, report = prepare_readings(*source.logs(), self.settings) if mode == 'replay' else ([], None)
-        # Log files that could not be read (e.g. a truncated download); shown on the page as a data warning.
-        self.skipped_files: list[dict] = [] if report is None or 'Read Error' not in report else [
-            {'file': row['Source File'], 'error': row['Read Error']}
-            for row in report.to_dict('records') if row.get('Read Error')]
-        self.shift_days = int(report.attrs.get('shiftDays', 0)) if report is not None else 0
+        # What is replayed: a list (files) or a stream from PostgreSQL (datastore.DbFeed).
+        self.feed = source.feed() if mode == 'replay' else ListFeed([])
+        self.monitor = LiveMonitor(source.reference(), self.settings, rule_set=source.rule_set(),
+                                   load_readings=self.feed.load_cycle)
+        self.skipped_files: list[dict] = self.feed.skipped
+        self.shift_days = self.feed.shift_days
         self.water: WaterConsumption | None = None   # plant water use per day (water.py); None = not available
         try:
             self.water = source.water()
@@ -238,14 +254,12 @@ class ReplayService:
         except Exception:   # a bad consumption file must not stop the monitor
             logger.exception('Could not read the water consumption file; the metric is hidden')
         self.site = source.site()
-        self.data_start = self.readings[0].timestamp if self.readings else None
-        self.data_end = self.readings[-1].timestamp if self.readings else None
+        self.data_start, self.data_end = self.feed.start, self.feed.end
         # Every object in the replayed logs and whether the reference workbook has thresholds for it, so the
         # UI can tell 'not monitored' from 'not reported yet' (the monitor only knows objects that have reported).
         # In live mode the objects are the ones that have reported so far.
         self._reference_match: dict[tuple[str, str], bool] = {
-            key: self.monitor.reference.match(key[1]) is not None
-            for key in {(r.line, r.object) for r in self.readings if r.line is not None and r.object is not None}}
+            key: self.monitor.reference.match(key[1]) is not None for key in self.feed.objects}
         self.instance = uuid.uuid4().hex[:12]   # changes on every server start, so the UI can spot a restart
         self.speed = speed
         self.start_at = start_at
@@ -266,6 +280,12 @@ class ReplayService:
         if self.notifier.store is None:
             self.notifier.store = self.store
         self._stop = threading.Event()
+        self._play = threading.Event()   # set = the replay may run past start_at; cleared = wait
+        self.max_play_seconds = max(0.0, float(max_play_minutes)) * 60
+        self._deadline: float | None = None   # time.monotonic() at which a playing replay pauses itself
+        if autoplay:
+            self._start_clock()
+            self._play.set()
         target = self._run if mode == 'replay' else self._tick_loop
         self._thread = threading.Thread(target=target, name=f'cip-{mode}', daemon=True)
 
@@ -280,6 +300,7 @@ class ReplayService:
     def stop(self, timeout: float = 5.0) -> None:
         """Stop the replay or idle-check thread and write buffered rows."""
         self._stop.set()
+        self._play.set()   # wake a waiting replay so its thread can end
         if self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(timeout)
         self.notifier.stop(timeout)
@@ -343,31 +364,88 @@ class ReplayService:
                         self.store.update_alert(alert)
 
     # ------------------------------------------------------------ replay mode
+    def _start_clock(self) -> None:
+        self._deadline = time.monotonic() + self.max_play_seconds if self.max_play_seconds else None
+
+    def start_replay(self, by: str | None = None) -> dict:
+        """Play the replay: from where it waits, or from the beginning after it finished."""
+        return self._set_playing(True, by)
+
+    def stop_replay(self, by: str | None = None) -> dict:
+        """Pause the replay where it is. The dashboards keep showing what was replayed so far."""
+        return self._set_playing(False, by)
+
+    def _set_playing(self, playing: bool, by: str | None, reason: str = 'user') -> dict:
+        if self.mode != 'replay':
+            raise ModeError('This site runs on live readings; there is no replay to start or stop')
+        with self.lock:
+            if self.state == 'error':
+                raise ModeError('The replay stopped with an error; reload the data in the platform console')
+            if playing != self._play.is_set():
+                self.store.log_event('replay_started' if playing else 'replay_stopped', actor=by,
+                                     plant_time=self.monitor.clock, details={'instance': self.instance, 'reason': reason})
+                if playing:
+                    self._start_clock()
+                    self.state = {'paused': 'live', 'finished': 'warming_up'}.get(self.state, self.state)
+                    self._play.set()
+                else:
+                    self._play.clear()
+                    if self.state == 'live':
+                        self.state = 'paused'
+            return self.status()
+
     def _run(self) -> None:
         while True:
-            self._replay_once()
-            if not self.loop or self.state == 'error' or self._stop.is_set():
+            count = self._replay_once()
+            if self.state == 'error' or self._stop.is_set():
                 return
-            if self._stop.wait(min(self.max_wait_seconds, 5)):
-                return
+            if self.loop and count:   # (an empty feed must not spin)
+                if self._stop.wait(min(self.max_wait_seconds, 5)):
+                    return
+            else:
+                with self.lock:
+                    self._play.clear()
+                    self.state = 'finished'
+                self._play.wait()
+                if self._stop.is_set():
+                    return
             self._restart_replay()
 
     def _restart_replay(self) -> None:
         """Fresh monitor: the next replay starts from an empty history (acknowledgements come back from the store)."""
         with self.lock:
-            self.monitor = LiveMonitor(self.monitor.reference, self.settings, rule_set=self.monitor.rule_set)
+            self.monitor = LiveMonitor(self.monitor.reference, self.settings, rule_set=self.monitor.rule_set,
+                                       load_readings=self.feed.load_cycle)
             self.replay_count += 1
             self.store.log_event('replay_restarted', actor='system',
                                  details={'pass': self.replay_count + 1, 'instance': self.instance})
 
-    def _replay_once(self) -> None:
+    def _wait_for_play(self) -> bool:
+        """Wait while the replay is paused. False = the service is stopping."""
+        with self.lock:
+            if self._play.is_set() and self._deadline is not None and time.monotonic() >= self._deadline:
+                logger.info('Replay paused after its time limit')
+                self._set_playing(False, 'system', 'time limit')
+            if not self._play.is_set():
+                self.state = 'paused'
+        self._play.wait()
+        return not self._stop.is_set()
+
+    def _replay_once(self) -> int:
+        """One pass over the feed; returns the number of readings replayed."""
         interval = self.settings.sample_interval_seconds
-        previous, was_warming = None, False
+        previous, was_warming, count = None, False, 0
         try:
-            for slot, batch in pings(self.readings, interval):
+            for slot, batch in pings(self.feed.stream(self._stop), interval):
                 if self._stop.is_set():
                     break
                 warming = self.start_at is not None and slot < self.start_at
+                if was_warming and not warming:   # history loaded
+                    with self.lock:
+                        self._review_backlog()
+                        self.store.flush()
+                if not warming and not self._wait_for_play():
+                    break
                 if not warming and previous is not None and self.speed:
                     gap = (slot - previous).total_seconds()
                     if self._stop.wait(min(gap / self.speed, self.max_wait_seconds)):
@@ -378,19 +456,17 @@ class ReplayService:
                         events += self.monitor.ingest(reading)
                     events += self.monitor.close_idle(slot + pd.Timedelta(seconds=interval))
                     self._record(events, notify=not warming)
-                    if not warming and was_warming:
-                        self._review_backlog()
                     if not warming:
                         self.store.flush()   # warm-up rows are written in large batches
-                    self.state = 'warming_up' if warming else 'live'
+                    self.state = 'warming_up' if warming else 'live' if self._play.is_set() else 'paused'
                 previous, was_warming = slot, warming
+                count += len(batch)
             with self.lock:
                 self.store.flush()
-            if not self._stop.is_set():
-                self.state = 'finished'
         except Exception:  # keep the API up and report the failure
             logger.exception('Replay stopped')
             self.state = 'error'
+        return count
 
     def _review_backlog(self, window_days: int = 7) -> None:
         """Mark most of the warm-up backlog as reviewed (demo tenants only; see ``backlog_reviewed``).
@@ -509,7 +585,9 @@ class ReplayService:
         return since, None, {'period': rng['period']}
 
     # ------------------------------------------------------------ payloads
-    def status(self) -> dict:
+    def status(self, period: str | dict | None = None) -> dict:
+        """Mode, state and clock. With ``period`` also what the page frame shows on every page: the number of open
+        alerts in that period and the newest alerts (for the pop-ups)."""
         data = {'mode': self.mode, 'state': self.state, 'speed': self.speed if self.mode == 'replay' else None,
                 'clock': self.monitor.clock, 'loop': self.loop and self.mode == 'replay',
                 'replayCount': self.replay_count, 'instance': self.instance,
@@ -520,7 +598,20 @@ class ReplayService:
                 'notifications': self.notifier.status(self.mode),
                 'dataWarnings': [f"{f['file']} could not be read and is left out ({f['error'].split(':')[0]})"
                                  for f in self.skipped_files],
-                'waterConsumption': self.water is not None, 'shiftDays': self.shift_days}
+                'waterConsumption': self.water is not None, 'shiftDays': self.shift_days,
+                'playing': self._play.is_set() if self.mode == 'replay' else None,
+                'stopsInSeconds': round(max(0.0, self._deadline - time.monotonic()))
+                if self._deadline is not None and self._play.is_set() else None}
+        if period is not None:
+            with self.lock:
+                since, until, _ = self._bounds(period)
+                alerts = [a for a in self.monitor.alerts.values() if not a.proposed]
+                data['unacknowledgedAlerts'] = sum(
+                    a.acknowledged_at is None and (since is None or a.raised_at >= since)
+                    and (until is None or a.raised_at < until) for a in alerts)
+                data['recentAlerts'] = [
+                    {'id': a.id, 'line': a.line, 'phase': a.phase, 'name': split_object(a.object)[1],
+                     'raisedAt': a.raised_at} for a in heapq.nlargest(3, alerts, key=lambda a: a.raised_at)]
         if self.mode == 'live':
             age = self.last_reading_age()
             data.update({
@@ -547,7 +638,7 @@ class ReplayService:
             data['lines'] = sorted({key[0] for key in self.monitor.objects} | {key[0] for key in known_objects})
             known = [has_ref for key, has_ref in known_objects.items() if not line or key[0] == line]
             data['configured'] = {'objects': len(known), 'monitored': sum(known)}
-            data['status'] = self.status()
+            data['status'] = self.status(period)
             data['period'], data['range'] = info['period'], info
             data['plausibleRanges'] = PLAUSIBLE_RANGES
             return data
@@ -563,7 +654,8 @@ class ReplayService:
                             key=lambda a: a.raised_at, reverse=True)
             return {
                 'alert': {**alert.to_dict(), 'code': code, 'name': name},
-                'trends': self._trends(cycle, alert.phase, self.monitor.rule_set) if cycle else {},
+                'trends': self._trends(cycle, self.monitor.readings_of(cycle), alert.phase,
+                                       self.monitor.rule_set) if cycle else {},
                 'cycle': self._cycle(cycle) if cycle else None,
                 'otherAlerts': [{'id': a.id, 'phase': a.phase, 'cycleNumber': a.cycle_number,
                                  'raisedAt': a.raised_at, 'acknowledgedAt': a.acknowledged_at,
@@ -668,7 +760,8 @@ class ReplayService:
                              if start <= a.raised_at and (end is None or a.raised_at <= end)]
             if not summary:
                 del run['summary']
-        return json_safe({'runs': runs, 'persistent': self.store.persistent, 'period': info['period'], 'range': info})
+        return json_safe({'runs': runs, 'persistent': self.store.persistent, 'period': info['period'], 'range': info,
+                          'status': self.status(period or 'all')})
 
     def lines(self, period: str | dict = '24h', days: int = 14) -> dict:
         """Manager view: per CIP line, how many objects were cleaned, planned vs actual CIP time, runs within
@@ -696,10 +789,11 @@ class ReplayService:
             running: dict[str, list[dict]] = {name: [] for name in names}
             for (line, obj_id), obj in self.monitor.objects.items():
                 if obj.current is not None and clock is not None and clock - obj.current.last_seen <= self.monitor.gap:
-                    code, _ = split_object(obj_id)
+                    code, name = split_object(obj_id)
                     activity = obj.current.activity_order[-1] if obj.current.activity_order else None
-                    running[line].append({'objectId': obj_id, 'code': code, 'activity': activity,
-                                          'startedAt': obj.current.start})
+                    running[line].append({'objectId': obj_id, 'code': code, 'name': name, 'line': line,
+                                          'activity': activity, 'startedAt': obj.current.start,
+                                          'step': obj.last_reading.step if obj.last_reading else None})
 
         def inside(ts) -> bool:
             # a period counts what happened after (clock - window); a date range from its first midnight on
@@ -826,7 +920,7 @@ class ReplayService:
                                       else None)
         return json_safe({'clock': clock, 'period': info['period'], 'range': info, 'plant': plant,
                           'lines': lines_out, 'history': history, 'targets': self.targets(),
-                          'status': self.status()})
+                          'status': self.status(period)})
 
     def day(self, date: str) -> dict:
         """What happened on one plant day (for the Lines page drill-down): runs completed that day per line,
@@ -902,8 +996,8 @@ class ReplayService:
 
     # ------------------------------------------------------------ helpers
     @staticmethod
-    def _trends(cycle: CycleState, phase: str, rule_set: RuleSet | None = None) -> dict:
-        readings = sorted(cycle.activity_readings(phase), key=lambda r: r.timestamp)
+    def _trends(cycle: CycleState, readings: list[Reading], phase: str, rule_set: RuleSet | None = None) -> dict:
+        readings = sorted((r for r in readings if r.activity == phase), key=lambda r: r.timestamp)
         set_points = {actual: sp for sp, actual, _ in TACT_PARAMETERS.get(phase, [])}
 
         def series(column):
@@ -1114,8 +1208,7 @@ class CipHandler(BaseHTTPRequestHandler):
             if parts == ['healthz']:
                 return self._json({'ok': True, 'state': self.svc.state})
             if parts == ['api', 'status']:
-                with self.svc.lock:
-                    return self._json(self.svc.status())
+                return self._json(self.svc.status(parse_range(query)))
             if parts == ['api', 'site']:
                 return self._json(self.svc.site)
             if parts == ['api', 'lines', 'day']:
@@ -1185,6 +1278,8 @@ class CipHandler(BaseHTTPRequestHandler):
             return self._readings()
         if parts == ['api', 'targets']:
             return self._targets()
+        if parts == ['api', 'replay']:
+            return self._replay()
         self.close_connection = True
         return self._error(HTTPStatus.NOT_FOUND, 'Not found')
 
@@ -1211,6 +1306,17 @@ class CipHandler(BaseHTTPRequestHandler):
             return self._json(self.svc.acknowledge(alert_id, by, note))
         except KeyError:
             return self._error(HTTPStatus.NOT_FOUND, 'Alert not found')
+
+    def _replay(self):
+        body = self._read_json(MAX_SMALL_BODY)
+        action = body.get('action') if isinstance(body, dict) else None
+        if action not in ('start', 'stop'):
+            return self._error(HTTPStatus.BAD_REQUEST, '"action" must be "start" or "stop"')
+        try:
+            run = self.svc.start_replay if action == 'start' else self.svc.stop_replay
+            return self._json(run(self._signed_in_actor() or 'Operator'))
+        except ModeError as err:
+            return self._error(HTTPStatus.CONFLICT, str(err))
 
     def _targets(self):
         body = self._read_json(MAX_SMALL_BODY)

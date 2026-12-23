@@ -14,7 +14,7 @@ services:
       POSTGRES_USER: "${POSTGRES_USER:-rinsewise}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rinsewise}"
     volumes:
-      - rinsewise-pg:/var/lib/postgresql/data
+      - rinsewise-pg:/var/lib/postgresql/data   # all data; survives restarts and rebuilds (not `down -v`)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -37,7 +37,7 @@ services:
     # Upgrading an install that still has the old rinsewise-files volume? Add "- rinsewise-files:/files" here
     # (and the volume below) for one start: its data and logos are imported into the database. See README.
     volumes:
-      - ${DEMO_DATA:-./demo-data}:/seed-data:ro     # workbooks imported once into the Rinsewise demo tenant's tables
+      - ${DEMO_DATA:-./demo-data}:/seed-data:ro     # workbooks: parsed once, only if their rows are not in the database yet
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: "${POSTGRES_DB:-rinsewise}"
@@ -51,6 +51,10 @@ services:
       DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-demo123}"
       DEMO_DATA_DIR: /seed-data
       DEMO_BACKLOG_REVIEWED: "${DEMO_BACKLOG_REVIEWED:-0.7}"   # share of past demo alerts shown as already reviewed
+      UI_REFRESH_SECONDS: "${UI_REFRESH_SECONDS:-15}"      # how often an open page asks for new figures (1 to 3600)
+      REPLAY_REFRESH_SECONDS: "${REPLAY_REFRESH_SECONDS:-1}"   # the same, while a replay is playing
+      REPLAY_AUTOSTART: "${REPLAY_AUTOSTART:-0}"           # 0 = replay runs only after "Start replay"; 1 = always on, loops
+      REPLAY_MAX_MINUTES: "${REPLAY_MAX_MINUTES:-10}"      # a started replay stops itself after this long; 0 = no limit
       CIP_SPEED: "${CIP_SPEED:-60}"                  # x real time; 60 = a plant day in 24 minutes
       CIP_START: "${CIP_START:-}"                    # empty = start 2 days before the end of the data
       CIP_ALIGN_TO_TODAY: "${CIP_ALIGN_TO_TODAY:-1}" # 1 = shift replayed data so it always ends today

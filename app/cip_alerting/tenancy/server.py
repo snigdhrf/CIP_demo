@@ -16,7 +16,7 @@ Public, before sign-in:
   POST /api/platform/login                       {username, password} -> platform token
 Tenant token (Authorization: Bearer ...): the tenant comes from the token's signed ``tid`` claim, never the URL.
   GET  /api/auth/me
-  every CIP route of api.py (/api/status, /api/overview, /api/alerts/<id>, ... POST acknowledge / targets)
+  every CIP route of api.py (/api/status, /api/overview, /api/alerts/<id>, ... POST acknowledge / targets / replay)
   GET|POST /api/users, PATCH|DELETE /api/users/<id>, POST /api/users/<id>/status|password   (Tenant Admin role)
 Gateway token: POST /api/readings, GET /api/readings/schema
 Platform token: /api/platform/... (tenants, branding, logos, data files, URL ids, gateway tokens)
@@ -27,6 +27,7 @@ import base64
 import binascii
 import json
 import logging
+import os
 import re
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer
@@ -65,11 +66,24 @@ MAX_UPLOAD_JSON = MAX_DATA_BYTES * 4 // 3 + 64 * 1024
 GENERIC_LOGIN_ERROR = 'Wrong username or password'
 
 
+def refresh_seconds(name: str = 'UI_REFRESH_SECONDS', default: int = 15) -> int:
+    """How often an open page asks for new figures: $UI_REFRESH_SECONDS normally (default 15) and
+    $REPLAY_REFRESH_SECONDS while a replay plays (default 1). 1 to 3600 seconds."""
+    raw = os.environ.get(name, '').strip()
+    try:
+        return min(max(int(raw or default), 1), 3600)
+    except ValueError:
+        logger.warning('%s must be a whole number, not %r; using %d', name, raw, default)
+        return default
+
+
 class App:
     def __init__(self, db: Database, data: DataStore, platform: Platform, engines: Engines, signer: auth.Signer,
                  web_dir: Path = WEB_DIR):
         self.db, self.data, self.platform, self.engines, self.signer = db, data, platform, engines, signer
         self.web_dir = web_dir
+        self.refresh_seconds = refresh_seconds()
+        self.replay_refresh_seconds = refresh_seconds('REPLAY_REFRESH_SECONDS', 1)
         self.throttle = auth.LoginThrottle()
 
 
@@ -253,6 +267,8 @@ def make_handler(app: App):
                 return self._not_found_page()
             html = (app.web_dir / 'index.html').read_text(encoding='utf-8')
             boot = json.dumps(public_view(tenant), ensure_ascii=False).replace('</', '<\\/')
+            html = html.replace('/*__REFRESH__*/15', str(app.refresh_seconds), 1)
+            html = html.replace('/*__REPLAY_REFRESH__*/1', str(app.replay_refresh_seconds), 1)
             html = html.replace('/*__TENANT__*/null', boot, 1)
             return self._page(html.encode('utf-8'))
 

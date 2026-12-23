@@ -310,4 +310,14 @@ CREATE TABLE IF NOT EXISTS rule_sets (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """),
+    (3, """
+-- The replay streams readings in time order (datastore.DbFeed).
+CREATE INDEX IF NOT EXISTS cip_readings_by_time ON cip_readings (read_at);
+"""),
+    (4, """
+-- The audit trail only ever grows: its filters (equipment, event, period) must not read the whole table.
+CREATE INDEX IF NOT EXISTS audit_by_object ON audit_log (line, object, seq);
+CREATE INDEX IF NOT EXISTS audit_by_event ON audit_log (event, seq);
+CREATE INDEX IF NOT EXISTS audit_by_plant_time ON audit_log (plant_time);
+"""),
 ]

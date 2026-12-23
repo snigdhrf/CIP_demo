@@ -47,6 +47,26 @@ def prepare_readings(logs: pd.DataFrame, report: pd.DataFrame,
     return readings_from_logs(logs), report
 
 
+class ListFeed:
+    """Replay readings held in memory (log files: single-site server, batch runs).
+
+    A feed is what ``ReplayService`` replays. The multi-tenant server uses ``datastore.DbFeed`` instead, which has
+    the same attributes but reads from PostgreSQL a few hours at a time."""
+    load_cycle = None   # cycles keep their own readings (see LiveMonitor.load_readings)
+
+    def __init__(self, readings: list[Reading], shift_days: int = 0, skipped: list[dict] | None = None):
+        self.readings, self.shift_days, self.skipped = readings, shift_days, skipped or []
+        self.start = readings[0].timestamp if readings else None
+        self.end = readings[-1].timestamp if readings else None
+        self.objects = {(r.line, r.object) for r in readings if r.line is not None and r.object is not None}
+
+    def __len__(self) -> int:
+        return len(self.readings)
+
+    def stream(self, stop=None) -> Iterator[Reading]:
+        return iter(self.readings)
+
+
 def pings(readings: Iterable[Reading], interval_seconds: int = 60) -> Iterator[tuple[pd.Timestamp, list[Reading]]]:
     """Group time-ordered readings into one batch per interval."""
     batch: list[Reading] = []
